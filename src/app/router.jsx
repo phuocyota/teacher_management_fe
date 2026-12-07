@@ -1,0 +1,37 @@
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { PageHeader } from '../components/ui';
+import { AccountsPage } from '../features/accounts/AccountsPage';
+import { AssignLecturesPage } from '../features/assign/AssignLecturesPage';
+import { LoginPage } from '../features/auth/LoginPage';
+import { IntroPage } from '../features/intro/IntroPage';
+import { LectureAdminPage } from '../features/lecture-admin/LectureAdminPage';
+import { ClassGridPage, LectureListPage, MonthGridPage } from '../features/lesson-plan/LessonPlanPages';
+import { MyAccountPage } from '../features/me/MyAccountPage';
+import { AdminLayout } from './AdminLayout';
+import { useSession } from './session';
+
+function RequireAuth() {
+  const session = useSession();
+  const location = useLocation();
+  return session ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+}
+
+export function AppRoutes() {
+  return <Routes>
+    <Route path="/login" element={<LoginPage />} />
+    <Route element={<RequireAuth />}>
+      <Route element={<AdminLayout />}>
+        <Route index element={<Navigate to="/gioi-thieu" replace />} />
+        <Route path="gioi-thieu" element={<IntroPage />} />
+        <Route path="tai-khoan" element={<MyAccountPage />} />
+        <Route path="giao-an" element={<ClassGridPage />} />
+        <Route path="giao-an/:classId" element={<MonthGridPage />} />
+        <Route path="giao-an/:classId/khoa/:courseId" element={<LectureListPage />} />
+        <Route path="bai-giang" element={<LectureAdminPage />} />
+        <Route path="quan-ly-tai-khoan" element={<AccountsPage />} />
+        <Route path="giao-bai" element={<AssignLecturesPage />} />
+        <Route path="*" element={<PageHeader title="Không tìm thấy trang"><Link className="button" to="/gioi-thieu">Về trang giới thiệu</Link></PageHeader>} />
+      </Route>
+    </Route>
+  </Routes>;
+}
