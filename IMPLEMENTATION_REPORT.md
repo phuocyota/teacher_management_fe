@@ -24,7 +24,7 @@ Ngày 2026-12-07 · Feature `2026-12-07-admin-web` · Repo `teacher_management_f
 |---|---|
 | Root | `index.html`, `vite.config.js`, `vitest.config.js`, `.env.example`, `README.md`, `deploy.sh`, `IMPLEMENTATION_REPORT.md`, `SESSION_SUMMARY.md` |
 | Deploy | `deploy/nginx.admin.conf` |
-| Asset desktop | `public/media/slide8.jpg`, `slide9.png`, `slide10.png`, `slide11.png`, `logo4.jpg`, `hopdong.jpg`, `coursedefault.png`, `lessondefault.png` |
+| Asset desktop | `public/media/slide8.jpg`, `slide9.png`, `slide10.png`, `slide11.png`, `logo_ichi.png`, `hopdong.jpg`, `coursedefault.png`, `lessondefault.png` |
 | Entry và layout | `src/main.jsx`, `src/styles.css`, `src/app/App.jsx`, `router.jsx`, `AdminLayout.jsx`, `session.js` |
 | Component | `src/components/DataTable.jsx`, `ImagePicker.jsx`, `Modal.jsx`, `Pagination.jsx`, `ui.jsx` |
 | Hook | `src/hooks/useAsync.js`, `useCatalog.js`, `useDebounce.js`, `useMutation.js` |

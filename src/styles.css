@@ -53,7 +53,7 @@ a:not(.button) { color: var(--accent); }
   display: flex; align-items: center; gap: .8rem; padding: 1.5rem 1.2rem 1.7rem;
   color: white; font-size: 1.18rem; font-weight: 750; line-height: 1.2;
 }
-.brand img, .login-brand img { width: 44px; height: 44px; object-fit: cover; border-radius: 9px; background: white; }
+.brand img, .login-brand img { width: 44px; height: 44px; object-fit: cover; border-radius: 50%; background: white; }
 .brand small { display: block; margin-top: .24rem; font-size: .78rem; color: #b3c7d9; font-weight: 500; }
 .sidebar nav { display: grid; gap: .26rem; padding-inline: .72rem; }
 .sidebar nav a, .sidebar-footer button {

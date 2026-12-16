@@ -21,7 +21,7 @@ export function LoginPage() {
   return <main className="login-page">
     <section className="login-card">
       <div className="login-brand">
-        <img src="/media/logo4.jpg" alt="ICHI Skill" />
+        <img src="/media/logo_ichi.png" alt="ICHI Skill" />
         <span>ICHI Skill Admin</span>
       </div>
       <h1>Đăng nhập quản trị</h1>

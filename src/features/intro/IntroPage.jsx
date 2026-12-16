@@ -29,7 +29,7 @@ export function IntroPage() {
     </section>
     <Panel title="Công ty Cổ phần Giáo dục Khoa học Công nghệ ICHI Skill">
       <div className="company">
-        <img src="/media/logo4.jpg" alt="Logo ICHI Skill" />
+        <img src="/media/logo_ichi.png" alt="Logo ICHI Skill" />
         <address>
           <p><MapPin size={17} /> 231/1 Nguyễn Phúc Chu, Phường 15, Quận Tân Bình</p>
           <p><Phone size={17} /> <a href="tel:0707868600">0707 868 600</a> · <a href="tel:0789636979">0789 636 979</a></p>

@@ -22,7 +22,7 @@ export function AdminLayout() {
   return <div className="shell">
     <aside id="sidebar" className={open ? 'sidebar open' : 'sidebar'}>
       <NavLink className="brand" to="/gioi-thieu" onClick={() => setOpen(false)}>
-        <img src="/media/logo4.jpg" alt="" />
+        <img src="/media/logo_ichi.png" alt="" />
         <span>ICHI Skill <small>Quản trị hệ thống</small></span>
       </NavLink>
       <nav aria-label="Điều hướng chính">
