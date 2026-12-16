@@ -1,0 +1,46 @@
+import { api } from './api';
+import { normalizePage, readAllPages } from './pagination';
+
+async function list(path, params, signal) {
+  const body = await api.get(path, { params, signal });
+  if (!Array.isArray(body?.data)) throw new Error('Dữ liệu phân trang từ máy chủ không hợp lệ.');
+  return normalizePage(body, params);
+}
+
+function directory(path) {
+  const item = (id) => `${path}/${encodeURIComponent(id)}`;
+  return {
+    list: ({ page, size = 10, search, zoneId }, signal) =>
+      list(path, { page, size, search: search || undefined, zoneId: zoneId || undefined }, signal),
+    create: (values) => api.post(path, values),
+    update: (id, values) => api.patch(item(id), values),
+    remove: (id) => api.delete(item(id)),
+  };
+}
+
+export const zones = directory('/zone');
+export const schools = directory('/school');
+
+export async function zoneOptions(signal) {
+  const rows = await readAllPages((page) => zones.list({ page, size: 100 }, signal), 'data');
+  return rows.sort((first, second) => first.name.localeCompare(second.name, 'vi'));
+}
+
+export const subjectOptions = (signal) =>
+  readAllPages((page) => list('/subject', { page, size: 100 }, signal), 'data');
+
+export async function schoolClasses(schoolId, signal) {
+  const rows = await api.get('/student-group/subjects', { params: { schoolId }, signal });
+  if (!Array.isArray(rows) || rows.some((row) => !Array.isArray(row?.subjects))) {
+    throw new Error('Dữ liệu danh sách lớp từ máy chủ không hợp lệ.');
+  }
+  return rows;
+}
+
+export async function updateClassSubjects(id, subjectIds) {
+  const row = await api.put(`/student-group/${encodeURIComponent(id)}/subjects`, { subjectIds });
+  if (row?.id !== id || !Array.isArray(row.subjects)) {
+    throw new Error('Dữ liệu lớp sau khi lưu không hợp lệ.');
+  }
+  return row;
+}

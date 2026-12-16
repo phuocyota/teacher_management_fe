@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
@@ -158,5 +158,306 @@ describe('luồng admin qua router và API client', () => {
     const configs = adapter.mock.calls.map(([config]) => config);
     expect(JSON.parse(configs.find((config) => config.method === 'delete').data)).toEqual({ userId: account.id });
     expect(configs.some((config) => config.method === 'put')).toBe(false);
+  });
+});
+
+const zone = { id: 'zone-a', code: 'KV01', name: 'Đức Hòa' };
+const school = { id: 'school-a', code: 'TH01', name: 'Trường Mẫu', zoneId: zone.id, zoneName: zone.name, address: 'Đường A' };
+const paged = (data, { page = 1, size = 100, total = data.length } = {}) => ({ data, page, size, total });
+
+function requests(adapter, method) {
+  return adapter.mock.calls.map(([config]) => config).filter((config) => config.method === method);
+}
+
+describe('quản lý trường học', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('tạo trường, sửa thông tin và chỉ gửi khu vực hoặc địa chỉ khi thay đổi', async () => {
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': paged([school], { size: 10 }),
+      'POST /school': school,
+      'PATCH /school/school-a': school,
+    });
+
+    const create = await screen.findByRole('button', { name: 'Tạo trường' });
+    await waitFor(() => expect(create.disabled).toBe(false));
+    await user.click(create);
+    let dialog = within(screen.getByRole('dialog'));
+    await user.type(dialog.getByLabelText('Mã trường'), ' TH02 ');
+    await user.type(dialog.getByLabelText('Tên trường'), ' Trường mới ');
+    await user.selectOptions(dialog.getByLabelText('Khu vực'), zone.id);
+    await user.type(dialog.getByLabelText('Địa chỉ'), ' Đường B ');
+    await user.click(dialog.getByRole('button', { name: 'Tạo trường' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(JSON.parse(requests(adapter, 'post')[0].data))
+      .toEqual({ code: 'TH02', name: 'Trường mới', address: 'Đường B', zoneId: zone.id });
+
+    await user.click(await screen.findByRole('button', { name: 'Sửa Trường Mẫu' }));
+    dialog = within(screen.getByRole('dialog'));
+    await user.selectOptions(dialog.getByLabelText('Khu vực'), '');
+    await user.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(JSON.parse(requests(adapter, 'patch')[0].data))
+      .toEqual({ code: school.code, name: school.name, zoneId: null });
+
+    await user.click(await screen.findByRole('button', { name: 'Sửa Trường Mẫu' }));
+    dialog = within(screen.getByRole('dialog'));
+    await user.clear(dialog.getByLabelText('Địa chỉ'));
+    await user.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(JSON.parse(requests(adapter, 'patch')[1].data))
+      .toEqual({ code: school.code, name: school.name, address: '' });
+  });
+
+  it('huỷ request danh sách cũ khi tìm trường và gửi bộ lọc về máy chủ', async () => {
+    let resolveOld;
+    const old = new Promise((resolve) => { resolveOld = resolve; });
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': ({ params }) => params.search || params.zoneId ? paged([school], { size: 10 }) : old,
+    });
+
+    await waitFor(() => expect(requests(adapter, 'get').some(({ url }) => url === '/school')).toBe(true));
+    const first = requests(adapter, 'get').find(({ url }) => url === '/school');
+    await user.type(screen.getByRole('searchbox'), 'Mẫu');
+    expect(await screen.findByText(school.name)).toBeTruthy();
+    expect(first.signal.aborted).toBe(true);
+    resolveOld(paged([{ ...school, name: 'Kết quả cũ' }], { size: 10 }));
+
+    await user.selectOptions(screen.getByLabelText('Lọc theo khu vực'), zone.id);
+    await waitFor(() => expect(requests(adapter, 'get').at(-1).params)
+      .toMatchObject({ page: 1, size: 10, search: 'Mẫu', zoneId: zone.id }));
+    expect(await screen.findByText(school.name)).toBeTruthy();
+    expect(screen.queryByText('Kết quả cũ')).toBeNull();
+  });
+
+  it('gửi toàn bộ môn, xác nhận khi đóng có thay đổi hoặc gỡ hết môn', async () => {
+    const math = { id: 'math', name: 'Toán', code: 'T' };
+    const english = { id: 'english', name: 'Tiếng Anh', code: 'A' };
+    const row = { ...classroom, subjects: [math] };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    let finishSave;
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': paged([school], { size: 10 }),
+      'GET /student-group/subjects': [row],
+      'GET /subject': paged([math, english]),
+      'PUT /student-group/class-a/subjects': ({ data }) => {
+        const { subjectIds } = JSON.parse(data);
+        return subjectIds.length ? { ...row, subjects: [math, english] }
+          : new Promise((resolve) => { finishSave = () => resolve({ ...row, subjects: [] }); });
+      },
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Lớp & môn Trường Mẫu' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const edit = await dialog.findByRole('button', { name: 'Sửa môn lớp Lớp A' });
+    await user.click(edit);
+    await user.click(await dialog.findByRole('checkbox', { name: 'Tiếng Anh (A)' }));
+    await user.click(dialog.getByRole('button', { name: 'Đóng' }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('thay đổi chưa lưu'));
+    expect(dialog.getByRole('checkbox', { name: 'Tiếng Anh (A)' }).checked).toBe(true);
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(edit.disabled).toBe(false));
+    expect(JSON.parse(requests(adapter, 'put')[0].data)).toEqual({ subjectIds: ['math', 'english'] });
+
+    await user.click(edit);
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(requests(adapter, 'put')).toHaveLength(1);
+    await user.click(edit);
+    await user.click(dialog.getByRole('checkbox', { name: 'Toán (T)' }));
+    await user.click(dialog.getByRole('checkbox', { name: 'Tiếng Anh (A)' }));
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Gỡ tất cả môn'));
+    expect(requests(adapter, 'put')).toHaveLength(1);
+
+    confirm.mockReturnValue(true);
+    await user.click(dialog.getByRole('button', { name: 'Lưu' }));
+    expect(dialog.getByRole('button', { name: 'Đóng' }).disabled).toBe(true);
+    expect(JSON.parse(requests(adapter, 'put')[1].data)).toEqual({ subjectIds: [] });
+    finishSave();
+    expect(await dialog.findByText('Chưa gắn môn – học sinh thấy tất cả môn')).toBeTruthy();
+  });
+});
+
+const bank = { id: 'bank-a', title: 'Đề số 1', totalQuestions: 1 };
+const examSet = { id: 'exam-a', name: 'Bộ đề A', status: 'published', questionBanks: [bank] };
+const question = {
+  id: 'question-a', difficulty: 'EASY', orderNo: 1,
+  chain: [
+    { id: 'question-a', contentType: 'TEXT', content: 'Câu hỏi gốc' },
+    { id: 'question-img', contentType: 'IMAGE', content: 'uploads/hinh.png' },
+  ],
+  answers: [
+    { id: 'answer-a', contentType: 'TEXT', content: 'Đáp án gốc', isCorrect: true, nextContent: 'answer-audio' },
+    { id: 'answer-audio', contentType: 'AUDIO', content: 'uploads/am-thanh.mp3' },
+  ],
+};
+const examDetailRoutes = {
+  'GET /exam-set/exam-a': examSet,
+  'GET /question-bank/bank-a/questions': { questions: [question] },
+};
+
+describe('quản lý đề thi', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('tìm theo tên đề hoặc môn không dấu và phân loại từ toàn bộ trang', async () => {
+    const classifiedA = { id: 'exam-a', title: 'Đọc hiểu' };
+    const classifiedB = { id: 'exam-b', title: 'Bài tập số học' };
+    const other = { id: 'exam-c', name: 'Đề ôn tập', status: 'draft' };
+    const { user, adapter } = open('/de-thi', {
+      'GET /grade': ({ params }) => params.page === 2
+        ? paged([{ grade: { id: 'g2', name: 'Khối 2' }, subjects: [{ id: 's2', name: 'Toán', examSets: [classifiedB] }] }],
+          { page: 2, total: 101 })
+        : paged([{ grade: { id: 'g1', name: 'Khối 1' }, subjects: [{ id: 's1', name: 'Tiếng Việt', examSets: [classifiedA] }] }],
+          { total: 101 }),
+      'GET /exam-set': ({ params }) => params.page === 2
+        ? paged([other], { page: 2, total: 101 })
+        : paged([classifiedA, classifiedB], { total: 101 }),
+    });
+    expect(await screen.findByText('1 đề không nằm trong khối/môn nào')).toBeTruthy();
+    const summary = screen.getByText('Chưa phân loại');
+    await user.click(summary);
+    const unclassified = within(summary.closest('details'));
+    expect(unclassified.getByRole('link', { name: 'Xem Đề ôn tập' }).getAttribute('href')).toBe('/de-thi/exam-c');
+    expect(unclassified.queryByRole('link', { name: 'Xem Bài tập số học' })).toBeNull();
+
+    const search = screen.getByRole('searchbox');
+    await user.type(search, 'tieng viet');
+    expect(screen.getByRole('link', { name: 'Xem Đọc hiểu' })).toBeTruthy();
+    await user.clear(search);
+    await user.type(search, 'bai tap');
+    expect(screen.getByRole('link', { name: 'Xem Bài tập số học' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Xem Đọc hiểu' })).toBeNull();
+    expect(requests(adapter, 'get').find(({ url }) => url === '/grade').params.isGetAllDetail).toBe(true);
+  });
+
+  it('cập nhật độ khó ngay và rollback khi PATCH thất bại', async () => {
+    let rejectPatch;
+    const { user, adapter } = open('/de-thi/exam-a', {
+      ...examDetailRoutes,
+      'PATCH /question/question-a': () => new Promise((_, reject) => { rejectPatch = reject; }),
+    });
+    const hard = await screen.findByRole('button', { name: 'Khó' });
+    const easy = screen.getByRole('button', { name: 'Dễ' });
+    await user.click(hard);
+    expect(hard.getAttribute('aria-pressed')).toBe('true');
+    expect(JSON.parse(requests(adapter, 'patch')[0].data)).toEqual({ difficulty: 'HARD' });
+    rejectPatch(new Error('Không thể cập nhật'));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Không thể cập nhật');
+    expect(easy.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('giữ bản nháp khi lưu một phần thất bại, thử lại chỉ phần chưa lưu', async () => {
+    let attempts = 0;
+    const { user, adapter } = open('/de-thi/exam-a', {
+      ...examDetailRoutes,
+      'PATCH /question/question-a': undefined,
+      'PATCH /answer/answer-a': () => {
+        if (++attempts === 1) throw new Error('Lỗi lưu đáp án');
+      },
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Sửa chữ' }));
+    const questionText = screen.getByLabelText('Câu 1 · Phần 1');
+    const answerText = screen.getByLabelText('Câu 1 · Đáp án A · Phần 1');
+    await user.clear(answerText);
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Nội dung không được để trống hoặc chỉ chứa khoảng trắng.');
+    expect(requests(adapter, 'patch')).toHaveLength(0);
+
+    await user.clear(questionText);
+    await user.type(questionText, 'Câu đã sửa');
+    await user.type(answerText, 'Đáp án đã sửa');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Lỗi lưu đáp án')).toBeTruthy();
+    expect(answerText.value).toBe('Đáp án đã sửa');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Câu đã sửa')).toBeTruthy();
+    expect(screen.getByText('Đáp án đã sửa')).toBeTruthy();
+    expect(requests(adapter, 'patch').map(({ url, data }) => [url, JSON.parse(data)])).toEqual([
+      ['/question/question-a', { content: 'Câu đã sửa' }],
+      ['/answer/answer-a', { content: 'Đáp án đã sửa' }],
+      ['/answer/answer-a', { content: 'Đáp án đã sửa' }],
+    ]);
+  });
+
+  it('hiện phần đã lưu sau khi huỷ, giữ nguyên nội dung ảnh và âm thanh', async () => {
+    const { user } = open('/de-thi/exam-a', {
+      ...examDetailRoutes,
+      'PATCH /question/question-a': undefined,
+      'PATCH /answer/answer-a': () => { throw new Error('Lỗi lưu đáp án'); },
+    });
+    const correct = await screen.findByRole('img', { name: 'Đáp án đúng' });
+    const card = correct.closest('.question-card');
+    const image = card.querySelector('img');
+    expect(image.getAttribute('src')).toContain('/uploads/hinh.png');
+    expect(card.querySelector('audio').getAttribute('src')).toContain('/uploads/am-thanh.mp3');
+    fireEvent.error(image);
+    expect(image.hidden).toBe(true);
+    expect(image.getAttribute('src')).toContain('/uploads/hinh.png');
+    await user.click(within(card).getByRole('button', { name: 'Sửa chữ' }));
+    await user.type(within(card).getByLabelText('Câu 1 · Phần 1'), ' đã sửa');
+    await user.type(within(card).getByLabelText('Câu 1 · Đáp án A · Phần 1'), ' chưa lưu');
+    await user.click(within(card).getByRole('button', { name: 'Lưu' }));
+    expect(await within(card).findByText('Lỗi lưu đáp án')).toBeTruthy();
+    await user.click(within(card).getByRole('button', { name: 'Huỷ' }));
+    expect(within(card).getByText('Câu hỏi gốc đã sửa')).toBeTruthy();
+    expect(within(card).getByText('Đáp án gốc')).toBeTruthy();
+  });
+
+  it('xác nhận trước khi ghi đè và tải PDF bằng FormData với timeout 5 phút', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { user, adapter } = open('/de-thi/exam-a', {
+      ...examDetailRoutes,
+      'POST /question-bank/bank-a/import-pdf-replace': { questions: [{ id: 'new-question' }], totalQuestions: 1 },
+    });
+    const replace = await screen.findByRole('button', { name: 'Tải đề PDF (ghi đè)' });
+    const file = new File(['%PDF'], 'de-thi.pdf', { type: 'application/pdf' });
+    await user.click(replace);
+    await user.upload(screen.getByLabelText('File đề PDF'), file);
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('GHI ĐÈ'));
+    expect(requests(adapter, 'post')).toHaveLength(0);
+
+    confirm.mockReturnValue(true);
+    await user.click(replace);
+    await user.upload(screen.getByLabelText('File đề PDF'), file);
+    expect(await screen.findByText('Đã import 1 câu. Đề hiện có 1 câu.')).toBeTruthy();
+    const [upload] = requests(adapter, 'post');
+    expect(upload.url).toBe('/question-bank/bank-a/import-pdf-replace');
+    expect(upload.timeout).toBe(300000);
+    expect(upload.data.get('file')).toBe(file);
+    await waitFor(() => expect(requests(adapter, 'get').filter(({ url }) => url === '/question-bank/bank-a/questions'))
+      .toHaveLength(2));
+  });
+
+  it('xác nhận trước khi thêm câu vào đề có sẵn và trước khi xoá tài nguyên', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { user, adapter } = open('/de-thi/exam-a', {
+      ...examDetailRoutes,
+      'POST /question-bank/bank-a/import-pdf': { questions: [{ id: 'new-question' }], totalQuestions: 2 },
+      'DELETE /question-bank/bank-a/resource': undefined,
+    });
+    const file = new File(['%PDF'], 'de-thi.pdf', { type: 'application/pdf' });
+    const append = await screen.findByRole('button', { name: 'Tải đề PDF (thêm câu)' });
+    await user.click(append);
+    await user.upload(screen.getByLabelText('File đề PDF'), file);
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('THÊM VÀO'));
+    expect(requests(adapter, 'post')).toHaveLength(0);
+
+    const remove = screen.getByRole('button', { name: 'Xoá tài nguyên' });
+    await user.click(remove);
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Xoá TOÀN BỘ'));
+    expect(requests(adapter, 'delete')).toHaveLength(0);
+
+    confirm.mockReturnValue(true);
+    await user.click(append);
+    await user.upload(screen.getByLabelText('File đề PDF'), file);
+    expect(await screen.findByText('Đã import 1 câu. Đề hiện có 2 câu.')).toBeTruthy();
+    expect(requests(adapter, 'post')[0]).toMatchObject({ url: '/question-bank/bank-a/import-pdf', timeout: 300000 });
+    await user.click(screen.getByRole('button', { name: 'Xoá tài nguyên' }));
+    expect(await screen.findByText('Đã xoá tài nguyên đề thi.')).toBeTruthy();
+    expect(requests(adapter, 'delete')[0].url).toBe('/question-bank/bank-a/resource');
   });
 });

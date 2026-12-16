@@ -27,9 +27,9 @@ export function rowActions(entries) {
   return {
     key: 'actions',
     label: 'Thao tác',
-    render: (row) => <div className="row-actions">{entries.map(([label, onClick, danger]) => (
+    render: (row) => <div className="row-actions">{entries.map(([label, onClick, danger, disabled]) => (
       <button type="button" className={danger ? 'danger-quiet' : 'quiet'}
-        key={label} aria-label={`${label} ${row.title || row.name || row.fullName || row.userName || row.id}`}
+        key={label} disabled={disabled} aria-label={`${label} ${row.title || row.name || row.fullName || row.userName || row.id}`}
         onClick={() => onClick(row)}>{label}</button>
     ))}</div>,
   };

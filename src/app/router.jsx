@@ -3,10 +3,13 @@ import { PageHeader } from '../components/ui';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { AssignLecturesPage } from '../features/assign/AssignLecturesPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { ExamDetailPage } from '../features/exams/ExamDetailPage';
+import { ExamListPage } from '../features/exams/ExamListPage';
 import { IntroPage } from '../features/intro/IntroPage';
 import { LectureAdminPage } from '../features/lecture-admin/LectureAdminPage';
 import { ClassGridPage, LectureListPage, MonthGridPage } from '../features/lesson-plan/LessonPlanPages';
 import { MyAccountPage } from '../features/me/MyAccountPage';
+import { SchoolsPage } from '../features/schools/SchoolsPage';
 import { AdminLayout } from './AdminLayout';
 import { useSession } from './session';
 
@@ -29,6 +32,9 @@ export function AppRoutes() {
         <Route path="giao-an/:classId/khoa/:courseId" element={<LectureListPage />} />
         <Route path="bai-giang" element={<LectureAdminPage />} />
         <Route path="quan-ly-tai-khoan" element={<AccountsPage />} />
+        <Route path="truong-hoc" element={<SchoolsPage />} />
+        <Route path="de-thi" element={<ExamListPage />} />
+        <Route path="de-thi/:examSetId" element={<ExamDetailPage />} />
         <Route path="giao-bai" element={<AssignLecturesPage />} />
         <Route path="*" element={<PageHeader title="Không tìm thấy trang"><Link className="button" to="/gioi-thieu">Về trang giới thiệu</Link></PageHeader>} />
       </Route>

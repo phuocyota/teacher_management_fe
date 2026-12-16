@@ -44,4 +44,4 @@ Nếu cần rollback và còn `dist.old`, từ thư mục repo đổi tên `dist
 
 ## Luồng nội dung
 
-PDF, video và bài E-Learning dùng URL public từ resource online. Tài nguyên offline có link tải zip. Quy trình phát hành zip lên máy chủ tiếp tục chạy trên ứng dụng desktop.
+PDF, video và bài E-Learning dùng URL public từ resource online. Tài nguyên offline có link tải ZIP. Trên trang `/bai-giang`, chọn **Tải ZIP** ở dòng bài giảng để phát hành tệp lên máy chủ và thay thế các liên kết offline. Các liên kết online được giữ nguyên.

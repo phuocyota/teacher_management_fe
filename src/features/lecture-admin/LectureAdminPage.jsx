@@ -8,6 +8,7 @@ import { classes } from '../../services/classes';
 import { courses } from '../../services/courses';
 import { lectures } from '../../services/lectures';
 import { CatalogFormModal } from './CatalogFormModal';
+import { LectureZipModal } from './LectureZipModal';
 
 const codeColumn = { key: 'code', label: 'Mã' };
 const nameColumn = { key: 'name', label: 'Tên' };
@@ -22,7 +23,7 @@ const definitions = {
   },
 };
 
-function CatalogPanel({ kind, query, selectedId, onSelect, blocked, onEdit, onDelete }) {
+function CatalogPanel({ kind, query, selectedId, onSelect, blocked, onEdit, onDelete, onUploadZip }) {
   const definition = definitions[kind];
   const [keyword, setKeyword] = useState('');
   const search = useDebounce(keyword, 300);
@@ -36,6 +37,7 @@ function CatalogPanel({ kind, query, selectedId, onSelect, blocked, onEdit, onDe
         selectedId={selectedId} onSelect={onSelect && ((row) => onSelect(row.id))}
         columns={[...definition.columns, rowActions([
           ['Sửa', (row) => onEdit(kind, row.id)],
+          ...(onUploadZip ? [['Tải ZIP', onUploadZip]] : []),
           ['Xóa', (row) => onDelete(kind, row), true],
         ])]} />
     )}</AsyncContent>}
@@ -46,6 +48,7 @@ export function LectureAdminPage() {
   const catalog = useCatalog();
   const [edit, setEdit] = useState(null);
   const [remove, setRemove] = useState(null);
+  const [zipLecture, setZipLecture] = useState(null);
   const queries = { class: catalog.classQuery, course: catalog.courseQuery, lecture: catalog.lectureQuery };
 
   function editItem(kind, id) {
@@ -65,8 +68,14 @@ export function LectureAdminPage() {
         blocked={!catalog.classId && 'Chọn lớp học để xem khóa.'}
         onSelect={catalog.selectCourse} onEdit={editItem} onDelete={deleteItem} />
       <CatalogPanel kind="lecture" query={queries.lecture}
-        blocked={!catalog.courseId && 'Chọn khóa học để xem bài giảng.'} onEdit={editItem} onDelete={deleteItem} />
+        blocked={!catalog.courseId && 'Chọn khóa học để xem bài giảng.'} onEdit={editItem} onDelete={deleteItem}
+        onUploadZip={setZipLecture} />
     </div>
+    {zipLecture && <LectureZipModal lecture={zipLecture} onClose={() => setZipLecture(null)}
+      onSaved={() => {
+        setZipLecture(null);
+        queries.lecture.reload();
+      }} />}
     {edit && <CatalogFormModal {...edit} definition={definitions[edit.kind]} onClose={() => setEdit(null)}
       onSaved={() => {
         queries[edit.kind].reload();
