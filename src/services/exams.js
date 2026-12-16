@@ -1,4 +1,5 @@
 import { api } from './api';
+import { downloadExcel } from './download';
 import { normalizePage, readAllPages } from './pagination';
 
 async function list(path, params, page, signal) {
@@ -9,13 +10,23 @@ async function list(path, params, page, signal) {
 
 const bankPath = (id) => `/question-bank/${encodeURIComponent(id)}`;
 const questionPath = (id) => `/question/${encodeURIComponent(id)}`;
+const examPath = (id) => `/exam-set/${encodeURIComponent(id)}`;
+
+export const schoolYears = {
+  all: (signal) => readAllPages((page) => list('/school-year', { page, size: 100 }, page, signal), 'data'),
+  create: ({ code, name }) => api.post('/school-year', { code, name }),
+  remove: (id) => api.delete(`/school-year/${encodeURIComponent(id)}`),
+};
 
 export const exams = {
   grades: (signal) => readAllPages((page) => list('/grade', {
     isGetAllDetail: true, page: page > 1 ? page : undefined,
   }, page, signal), 'data'),
   all: (signal) => readAllPages((page) => list('/exam-set', { page, size: 100 }, page, signal), 'data'),
-  detail: (id, signal) => api.get(`/exam-set/${encodeURIComponent(id)}`, { signal }),
+  detail: (id, signal) => api.get(examPath(id), { signal }),
+  updateSchoolYear: (id, schoolYearId) => api.patch(examPath(id), { schoolYearId }),
+  exportExcel: (schoolYearId) => downloadExcel('/exam-set/export-excel', 'danh-sach-de-thi.xlsx',
+    schoolYearId ? { schoolYearId } : undefined),
   questions: (id, signal) => api.get(`${bankPath(id)}/questions`, { signal }),
   updateDifficulty: (id, difficulty) => api.patch(questionPath(id), { difficulty }),
   updateQuestionText: (id, content) => api.patch(questionPath(id), { content }),

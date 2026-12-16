@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/router';
 import { api } from '../services/api';
@@ -25,6 +26,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   api.defaults.adapter = realAdapter;
+  vi.unstubAllGlobals();
 });
 
 function open(path, routes, signIn = true) {
@@ -34,6 +36,9 @@ function open(path, routes, signIn = true) {
     if (!Object.hasOwn(routes, key)) throw new Error(`Request ngoài dự kiến ${key}`);
     const handler = routes[key];
     const data = typeof handler === 'function' ? await handler(config) : handler;
+    if (config.responseType === 'blob') {
+      return { status: 200, config, data, headers: { 'content-disposition': 'attachment; filename="bao-cao.xlsx"' } };
+    }
     return { status: 200, config, data: { success: true, data } };
   });
   api.defaults.adapter = adapter;
@@ -169,6 +174,18 @@ function requests(adapter, method) {
   return adapter.mock.calls.map(([config]) => config).filter((config) => config.method === method);
 }
 
+function mockDownload() {
+  const filenames = [];
+  const createObjectURL = vi.fn(() => 'blob:excel');
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }));
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    expect(this.isConnected).toBe(true);
+    filenames.push(this.download);
+  });
+  return { filenames, createObjectURL, revokeObjectURL };
+}
+
 describe('quản lý trường học', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -230,6 +247,68 @@ describe('quản lý trường học', () => {
       .toMatchObject({ page: 1, size: 10, search: 'Mẫu', zoneId: zone.id }));
     expect(await screen.findByText(school.name)).toBeTruthy();
     expect(screen.queryByText('Kết quả cũ')).toBeNull();
+  });
+
+  it('lọc và phân trang học sinh ở máy chủ, huỷ request cũ và xuất toàn trường', async () => {
+    let resolveOld;
+    const old = new Promise((resolve) => { resolveOld = resolve; });
+    let resolveExport;
+    const file = new Blob(['Excel']);
+    const { filenames, createObjectURL, revokeObjectURL } = mockDownload();
+    const studentsPath = '/school/school-a/students';
+    const student = { id: 'student-a', fullName: 'Nguyễn An', userName: 'an01', className: classroom.name, code: 'HS01' };
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': paged([school], { size: 10 }),
+      'GET /student-group/subjects': [{ ...classroom, subjects: [] }],
+      [`GET ${studentsPath}`]: ({ params }) => params.search
+        ? paged([student], { page: params.page, total: 41, size: 20 })
+        : old,
+      'GET /school/school-a/export-student-accounts': () => new Promise((resolve) => { resolveExport = resolve; }),
+    });
+    const studentsRequests = () => requests(adapter, 'get').filter(({ url }) => url === studentsPath);
+
+    await user.click(await screen.findByRole('button', { name: 'Học sinh Trường Mẫu' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Học sinh của Trường Mẫu' }));
+    await waitFor(() => expect(studentsRequests()).toHaveLength(1));
+    await user.type(dialog.getByRole('searchbox', { name: 'Tìm theo tên, tài khoản hoặc mã' }), 'An');
+    expect(studentsRequests()[0].signal.aborted).toBe(true);
+    expect(studentsRequests()).toHaveLength(1);
+    expect(await dialog.findByText('Nguyễn An')).toBeTruthy();
+    expect(studentsRequests().at(-1).params).toMatchObject({ page: 1, size: 20, search: 'An' });
+    resolveOld(paged([{ ...student, fullName: 'Học sinh cũ' }], { size: 20 }));
+
+    await user.click(dialog.getByRole('button', { name: 'Trang sau' }));
+    expect(await dialog.findByText('Trang 2/3')).toBeTruthy();
+    expect(dialog.getByRole('cell', { name: '21' })).toBeTruthy();
+    expect(studentsRequests().at(-1).params).toMatchObject({ page: 2, size: 20, search: 'An' });
+
+    await user.selectOptions(dialog.getByLabelText('Lọc theo lớp'), classroom.id);
+    expect(await dialog.findByText('Trang 1/3')).toBeTruthy();
+    expect(studentsRequests().at(-1).params)
+      .toEqual({ page: 1, size: 20, search: 'An', studentGroupId: classroom.id });
+    expect(dialog.getByText('41 kết quả')).toBeTruthy();
+    expect(dialog.queryByText('Học sinh cũ')).toBeNull();
+
+    await user.click(dialog.getByRole('button', { name: 'Trang sau' }));
+    await dialog.findByText('Trang 2/3');
+    await user.type(dialog.getByRole('searchbox'), 'h');
+    expect(await dialog.findByText('Trang 1/3')).toBeTruthy();
+    expect(studentsRequests().at(-1).params)
+      .toEqual({ page: 1, size: 20, search: 'Anh', studentGroupId: classroom.id });
+
+    await user.click(dialog.getByRole('button', { name: 'Xuất Excel' }));
+    expect(dialog.getByRole('button', { name: 'Đang xuất…' }).disabled).toBe(true);
+    expect(dialog.getByText(/Xuất toàn trường.*mật khẩu mặc định/)).toBeTruthy();
+    const request = requests(adapter, 'get').at(-1);
+    expect(request.url).toBe('/school/school-a/export-student-accounts');
+    expect(request.params).toBeUndefined();
+    expect(request).toMatchObject({ responseType: 'blob', timeout: 120000 });
+    resolveExport(file);
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:excel'));
+    expect(createObjectURL).toHaveBeenCalledWith(file);
+    expect(filenames).toEqual(['bao-cao.xlsx']);
+    expect(document.querySelector('a[download]')).toBeNull();
   });
 
   it('gửi toàn bộ môn, xác nhận khi đóng có thay đổi hoặc gỡ hết môn', async () => {
@@ -302,11 +381,163 @@ const examDetailRoutes = {
 describe('quản lý đề thi', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  const year = { id: 'b8b41af9-7355-48cf-a540-3757eb83b648', code: '2026-2027', name: 'Năm 2026–2027', isCurrent: true };
+  const assignedExam = { id: 'assigned', title: 'Đọc hiểu', schoolYearId: year.id };
+  const missingExam = { id: 'missing', title: 'Đề thiếu trong danh sách', schoolYearId: year.id };
+  const unassignedExam = { id: 'free', name: 'Đề ôn tập', schoolYearId: null };
+  const assignedOther = { id: 'other', name: 'Đề nâng cao', schoolYearId: year.id };
+  const gradeList = [
+    { grade: { id: 'g1', name: 'Khối 1' }, subjects: [{ id: 's1', name: 'Tiếng Việt', examSets: [assignedExam] }] },
+    { grade: { id: 'g2', name: 'Khối 2' }, subjects: [
+      { id: 's2', name: 'Toán', examSets: [missingExam] },
+      { id: 's3', name: 'Tiếng Việt', examSets: [assignedExam] },
+    ] },
+  ];
+  const yearRoutes = {
+    'GET /grade': paged(gradeList),
+    'GET /exam-set': paged([assignedExam, unassignedExam, assignedOther]),
+    'GET /school-year': paged([year]),
+  };
+
+  it('kết hợp tìm kiếm và niên khóa; đề thiếu trong danh sách được xem là chưa gán', async () => {
+    const { user } = open('/de-thi', yearRoutes);
+    const filter = screen.getByLabelText('Niên khóa', { exact: true });
+    await screen.findByText('2 đề không nằm trong khối/môn nào');
+    expect(within(filter).getByRole('option', { name: `${year.name} (hiện tại)` })).toBeTruthy();
+    await user.selectOptions(filter, year.id);
+    expect(screen.getByText('2 khối · 2 đề')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Xem Đọc hiểu' })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Xem Đề nâng cao' })).toBeTruthy();
+    expect(screen.queryByText('Toán')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Xem Đề ôn tập' })).toBeNull();
+
+    await user.selectOptions(filter, 'none');
+    expect(screen.queryByText(/^Khối 1$/)).toBeNull();
+    expect(screen.getByText('1 khối · 1 đề')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Xem Đề thiếu trong danh sách' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Xem Đề ôn tập' })).toBeTruthy();
+    await user.type(screen.getByRole('searchbox'), 'on tap');
+    expect(screen.queryByText(/^Khối 2$/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Xem Đề ôn tập' })).toBeTruthy();
+  });
+
+  it('đồng bộ các dòng khi gán niên khóa, giữ nhóm đang mở và rollback khi PATCH lỗi', async () => {
+    let finishPatch;
+    let rejectPatch;
+    const { user, adapter } = open('/de-thi', {
+      ...yearRoutes,
+      'PATCH /exam-set/assigned': () => new Promise((resolve, reject) => {
+        finishPatch = resolve;
+        rejectPatch = reject;
+      }),
+    });
+    await screen.findByText('2 đề không nằm trong khối/môn nào');
+    const grades = await Promise.all(['Khối 1', 'Khối 2'].map((name) => screen.findByText(name)));
+    for (const grade of grades) await user.click(grade);
+    const rows = screen.getAllByLabelText('Niên khóa của Đọc hiểu');
+    await user.selectOptions(rows[0], '');
+    expect(rows.map((row) => [row.value, row.disabled])).toEqual([['', true], ['', true]]);
+    expect(JSON.parse(requests(adapter, 'patch')[0].data)).toEqual({ schoolYearId: null });
+    finishPatch();
+    await waitFor(() => expect(rows.map((row) => [row.value, row.disabled])).toEqual([['', false], ['', false]]));
+
+    await user.selectOptions(rows[1], year.id);
+    expect(rows.map((row) => [row.value, row.disabled])).toEqual([[year.id, true], [year.id, true]]);
+    expect(JSON.parse(requests(adapter, 'patch')[1].data)).toEqual({ schoolYearId: year.id });
+    rejectPatch(new Error('Không lưu được niên khóa'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Không lưu được niên khóa'));
+    expect(rows.map((row) => [row.value, row.disabled])).toEqual([['', false], ['', false]]);
+    expect(grades.every((grade) => grade.closest('details').open)).toBe(true);
+    expect(requests(adapter, 'get')).toHaveLength(3);
+  });
+
+  it('tạo niên khóa, hiện lỗi 409 và xác nhận số bộ đề bị gỡ trước khi xóa', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const added = { id: 'new-year', code: '2027-2028', name: 'Năm 2027–2028' };
+    let years = [year];
+    const { user, adapter } = open('/de-thi', {
+      ...yearRoutes,
+      'GET /school-year': () => paged(years),
+      'GET /exam-set': () => paged([assignedExam, unassignedExam, assignedOther].map((exam) =>
+        years.includes(year) ? exam : { ...exam, schoolYearId: null })),
+      'POST /school-year': (config) => {
+        if (years.includes(added)) throw new AxiosError('Trùng mã', 'ERR_BAD_REQUEST', config, undefined, {
+          status: 409, config, data: { message: 'Mã niên khóa đã tồn tại' },
+        });
+        years = [added, ...years];
+        return added;
+      },
+      [`DELETE /school-year/${year.id}`]: () => { years = [added]; },
+    });
+    await screen.findByText('2 đề không nằm trong khối/môn nào');
+    await user.selectOptions(screen.getByLabelText('Niên khóa', { exact: true }), year.id);
+    await user.click(screen.getByRole('button', { name: 'Niên khóa', exact: true }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Niên khóa' }));
+    expect(dialog.queryByLabelText(/đặt.*hiện tại/i)).toBeNull();
+    const form = async () => {
+      await user.type(dialog.getByLabelText('Mã'), added.code);
+      await user.type(dialog.getByLabelText('Tên'), added.name);
+      await user.click(dialog.getByRole('button', { name: 'Thêm niên khóa' }));
+    };
+    await form();
+    expect(await dialog.findByRole('heading', { name: added.name })).toBeTruthy();
+    expect(JSON.parse(requests(adapter, 'post')[0].data)).toEqual({ code: added.code, name: added.name });
+    await form();
+    expect(await dialog.findByText('Mã niên khóa đã tồn tại')).toBeTruthy();
+
+    const remove = dialog.getByRole('button', { name: `Xóa niên khóa ${year.name}` });
+    await user.click(remove);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('2 bộ đề sẽ chuyển sang trạng thái chưa gán niên khóa'));
+    expect(requests(adapter, 'delete')).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    await user.click(remove);
+    await waitFor(() => expect(dialog.queryByRole('button', { name: `Xóa niên khóa ${year.name}` })).toBeNull());
+    expect(requests(adapter, 'delete')[0].url).toBe(`/school-year/${year.id}`);
+    await waitFor(() => expect(requests(adapter, 'get').filter(({ url }) => url === '/exam-set')).toHaveLength(2));
+    await user.click(dialog.getByRole('button', { name: 'Đóng' }));
+    const filter = screen.getByLabelText('Niên khóa', { exact: true });
+    expect(filter.value).toBe('');
+    await user.selectOptions(filter, 'none');
+    expect(await screen.findAllByRole('link', { name: 'Xem Đọc hiểu' })).toHaveLength(2);
+  });
+
+  it('xuất Excel theo tất cả, UUID hoặc chưa gán và hiển thị lỗi JSON trong blob', async () => {
+    const { createObjectURL } = mockDownload();
+    const { user, adapter } = open('/de-thi', {
+      ...yearRoutes,
+      'GET /exam-set/export-excel': (config) => {
+        if (config.params?.schoolYearId === 'none') throw new AxiosError('Lỗi xuất', 'ERR_BAD_REQUEST', config, undefined, {
+          status: 400, config, data: new Blob([JSON.stringify({ message: 'Không có dữ liệu để xuất' })], {
+            type: 'application/json',
+          }),
+        });
+        return new Blob(['Excel']);
+      },
+    });
+    await screen.findByText('2 đề không nằm trong khối/môn nào');
+    await user.type(screen.getByRole('searchbox'), 'từ khóa');
+    expect(screen.getByText('File Excel chỉ lọc theo niên khóa.')).toBeTruthy();
+    const filter = screen.getByLabelText('Niên khóa', { exact: true });
+    const exportButton = () => screen.getByRole('button', { name: 'Xuất Excel' });
+    await user.click(exportButton());
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    await user.selectOptions(filter, year.id);
+    await user.click(exportButton());
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(2));
+    await user.selectOptions(filter, 'none');
+    await user.click(exportButton());
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Không có dữ liệu để xuất');
+    const exports = requests(adapter, 'get').filter(({ url }) => url === '/exam-set/export-excel');
+    expect(exports.map(({ params }) => params)).toEqual([undefined, { schoolYearId: year.id }, { schoolYearId: 'none' }]);
+    expect(exports.every(({ responseType, timeout }) => responseType === 'blob' && timeout === 120000)).toBe(true);
+  });
+
   it('tìm theo tên đề hoặc môn không dấu và phân loại từ toàn bộ trang', async () => {
     const classifiedA = { id: 'exam-a', title: 'Đọc hiểu' };
     const classifiedB = { id: 'exam-b', title: 'Bài tập số học' };
     const other = { id: 'exam-c', name: 'Đề ôn tập', status: 'draft' };
     const { user, adapter } = open('/de-thi', {
+      'GET /school-year': paged([]),
       'GET /grade': ({ params }) => params.page === 2
         ? paged([{ grade: { id: 'g2', name: 'Khối 2' }, subjects: [{ id: 's2', name: 'Toán', examSets: [classifiedB] }] }],
           { page: 2, total: 101 })

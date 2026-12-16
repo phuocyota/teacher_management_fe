@@ -144,6 +144,8 @@ tr[data-selectable="true"]:hover td, tr.selected td { background: #edf7f5; }
   gap: 1rem; padding: .63rem 1rem; border-bottom: 1px solid var(--line); background: white;
 }
 .dialog-body { padding: 1rem; }
+.dialog.large { width: min(960px, calc(100% - 1.4rem)); }
+.dialog.small { width: min(480px, calc(100% - 1.4rem)); }
 .dialog.full { width: calc(100% - 1.4rem); height: calc(100dvh - 1.4rem); }
 .dialog.full .viewer { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; height: calc(100dvh - 8rem); }
 .viewer .button { justify-self: end; }
@@ -227,6 +229,8 @@ tr[data-selectable="true"]:hover td, tr.selected td { background: #edf7f5; }
 .school-class-heading h3 { margin-bottom: .3rem; font-weight: 650; overflow-wrap: anywhere; }
 .school-subject-form { margin-top: .65rem; }
 .school-subject-form .warning { margin-top: .5rem; }
+.student-toolbar { padding: 0 0 .78rem; }
+.export-note { flex: 1 0 100%; font-size: .88rem; }
 
 .exam-directory, .exam-detail, .exam-questions, .question-list, .question-parts, .question-section {
   display: grid; gap: .65rem; min-width: 0; overflow-wrap: anywhere;
@@ -242,6 +246,14 @@ tr[data-selectable="true"]:hover td, tr.selected td { background: #edf7f5; }
 .exam-subject h3 .muted { font-weight: 400; }
 .exam-rows > li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .18rem .55rem; }
 .exam-rows > li:hover { background: var(--hover); }
+.exam-row-actions { display: flex; align-items: center; gap: .28rem; flex: 0 0 min(260px, 100%); }
+.exam-row-actions select { min-height: 32px; padding-block: .24rem; text-overflow: ellipsis; }
+.exam-export-error { padding-inline: .85rem; }
+@media (max-width: 640px) {
+  .student-toolbar .search, .exam-list-toolbar .search { flex-basis: 100%; }
+  .exam-rows > li { flex-wrap: wrap; padding-block: .35rem; }
+  .exam-row-actions { flex-basis: 100%; }
+}
 .exam-info { display: grid; gap: .55rem; }
 .exam-detail .tabs { flex-wrap: wrap; margin-bottom: 0; }
 .exam-detail .tabs button { white-space: normal; }

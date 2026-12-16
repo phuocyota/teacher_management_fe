@@ -26,6 +26,8 @@ describe('unwrapResponse', () => {
     expect(unwrapResponse({ data: page })).toBe(page);
     expect(unwrapResponse({ data: { success: true, path: 'uploads/a' } })).toEqual({ success: true, path: 'uploads/a' });
     expect(unwrapResponse({ data: undefined })).toBeUndefined();
+    const blob = new Blob(['Excel']);
+    expect(unwrapResponse({ data: blob })).toBe(blob);
   });
 });
 

@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { useMutation } from '../hooks/useMutation';
 import { ErrorText } from './ui';
 
-export function Modal({ title, onClose, busy = false, full = false, children }) {
+export function Modal({ title, onClose, busy = false, full = false, size, children }) {
   const ref = useRef(null);
   const id = useId();
 
@@ -13,7 +13,7 @@ export function Modal({ title, onClose, busy = false, full = false, children }) 
     return () => dialog.close();
   }, []);
 
-  return <dialog ref={ref} aria-labelledby={id} className={full ? 'dialog full' : 'dialog'}
+  return <dialog ref={ref} aria-labelledby={id} className={`dialog ${full ? 'full' : size ?? ''}`}
     onCancel={(event) => {
       event.preventDefault();
       if (!busy) onClose();

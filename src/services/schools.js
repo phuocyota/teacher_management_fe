@@ -1,4 +1,5 @@
 import { api } from './api';
+import { downloadExcel } from './download';
 import { normalizePage, readAllPages } from './pagination';
 
 async function list(path, params, signal) {
@@ -20,6 +21,15 @@ function directory(path) {
 
 export const zones = directory('/zone');
 export const schools = directory('/school');
+
+export function schoolStudents(id, { page, size, search, studentGroupId }, signal) {
+  return list(`/school/${encodeURIComponent(id)}/students`, {
+    page, size, search: search || undefined, studentGroupId: studentGroupId || undefined,
+  }, signal);
+}
+
+export const exportStudentAccounts = (id) =>
+  downloadExcel(`/school/${encodeURIComponent(id)}/export-student-accounts`, 'tai-khoan-hoc-sinh.xlsx');
 
 export async function zoneOptions(signal) {
   const rows = await readAllPages((page) => zones.list({ page, size: 100 }, signal), 'data');

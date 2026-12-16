@@ -9,6 +9,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { schools, zones, zoneOptions } from '../../services/schools';
 import { SchoolForm, ZoneOptions } from './SchoolForm';
 import { SchoolClassesDialog } from './SchoolClassesDialog';
+import { SchoolStudentsDialog } from './SchoolStudentsDialog';
 
 const resources = {
   'khu-vuc': { title: 'Khu vực', label: 'khu vực', api: zones },
@@ -47,7 +48,10 @@ function Directory({ resource }) {
     close();
   };
   const actions = rowActions([
-    ...(isSchool ? [['Lớp & môn', (record) => setDialog({ type: 'classes', record })]] : []),
+    ...(isSchool ? [
+      ['Lớp & môn', (record) => setDialog({ type: 'classes', record })],
+      ['Học sinh', (record) => setDialog({ type: 'students', record })],
+    ] : []),
     ['Sửa', (record) => setDialog({ type: 'form', record }), false, !canEdit],
     ['Xóa', (record) => setDialog({ type: 'remove', record }), true],
   ]);
@@ -84,6 +88,7 @@ function Directory({ resource }) {
         {!isSchool && ' Các trường thuộc khu vực này sẽ chuyển sang trạng thái chưa có khu vực.'}</>}
       action={() => resource.api.remove(dialog.record.id)} onClose={close} onSuccess={saved} />}
     {dialog?.type === 'classes' && <SchoolClassesDialog school={dialog.record} onClose={close} />}
+    {dialog?.type === 'students' && <SchoolStudentsDialog school={dialog.record} onClose={close} />}
   </>;
 }
 
