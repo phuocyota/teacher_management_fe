@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Download, FileText, Play, MonitorPlay } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, FileText, Play, MonitorPlay, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AssetImage } from '../../components/ImagePicker';
@@ -8,6 +8,7 @@ import { classImage, resourceUrl } from '../../services/assetUrl';
 import { classes } from '../../services/classes';
 import { courses } from '../../services/courses';
 import { lectures } from '../../services/lectures';
+import { LectureZipModal } from '../lecture-admin/LectureZipModal';
 import { ContentViewer } from './ContentViewer';
 import { compareCourseCodes, resourceTypes } from './resources';
 
@@ -54,7 +55,7 @@ export function MonthGridPage() {
 
 const resourceIcons = { PDF: FileText, VIDEO: Play, LESSON: MonitorPlay };
 
-function LectureCard({ lesson, onOpen }) {
+function LectureCard({ lesson, onOpen, onUploadZip }) {
   const resources = lesson.resources ?? [];
   const downloads = [...new Set(resources.filter((item) => item.source === 'OFFLINE').map((item) => resourceUrl(item.url)).filter(Boolean))];
 
@@ -69,7 +70,10 @@ function LectureCard({ lesson, onOpen }) {
           onClick={() => onOpen({ title: `${lesson.title} · ${label}`, type, url })}><Icon size={16} /> {label}</button>;
       })}
       {downloads.map((url, index) => <a className="button" key={url}
-        href={url} download target="_blank" rel="noreferrer"><Download size={16} /> Tải zip{downloads.length > 1 ? ` ${index + 1}` : ''}</a>)}
+        href={url} download target="_blank" rel="noreferrer"><Download size={16} /> Tải zip về{downloads.length > 1 ? ` ${index + 1}` : ''}</a>)}
+      <button type="button" aria-label={`Tải lên giáo án .zip ${lesson.title}`} onClick={() => onUploadZip(lesson)}>
+        <Upload size={16} aria-hidden="true" /> Tải lên giáo án .zip
+      </button>
     </div>
   </article>;
 }
@@ -77,6 +81,7 @@ function LectureCard({ lesson, onOpen }) {
 export function LectureListPage() {
   const { classId, courseId } = useParams();
   const [viewer, setViewer] = useState(null);
+  const [zipLecture, setZipLecture] = useState(null);
   const query = useAsync(async (signal) => {
     const [course, page] = await Promise.all([
       courses.get(courseId, signal),
@@ -90,9 +95,14 @@ export function LectureListPage() {
       <BackLink to={`/giao-an/${classId}`}>Danh sách khóa</BackLink>
     </PageHeader>
     <AsyncContent query={query}>{({ page }) => page.data.length ? <div className="lecture-list">
-      {page.data.map((lesson) => <LectureCard key={lesson.id} lesson={lesson} onOpen={setViewer} />)}
+      {page.data.map((lesson) => <LectureCard key={lesson.id} lesson={lesson} onOpen={setViewer} onUploadZip={setZipLecture} />)}
       {page.total > page.data.length && <p className="muted">Đang hiển thị {page.data.length} / {page.total} bài giảng.</p>}
     </div> : <EmptyState>Khóa học này chưa có bài giảng.</EmptyState>}</AsyncContent>
     {viewer && <ContentViewer content={viewer} onClose={() => setViewer(null)} />}
+    {zipLecture && <LectureZipModal lecture={zipLecture} onClose={() => setZipLecture(null)}
+      onSaved={() => {
+        setZipLecture(null);
+        query.reload();
+      }} />}
   </>;
 }

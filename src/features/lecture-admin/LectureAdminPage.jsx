@@ -37,7 +37,7 @@ function CatalogPanel({ kind, query, selectedId, onSelect, blocked, onEdit, onDe
         selectedId={selectedId} onSelect={onSelect && ((row) => onSelect(row.id))}
         columns={[...definition.columns, rowActions([
           ['Sửa', (row) => onEdit(kind, row.id)],
-          ...(onUploadZip ? [['Tải ZIP', onUploadZip]] : []),
+          ...(onUploadZip ? [['Tải lên ZIP', onUploadZip]] : []),
           ['Xóa', (row) => onDelete(kind, row), true],
         ])]} />
     )}</AsyncContent>}

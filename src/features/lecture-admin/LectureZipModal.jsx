@@ -77,10 +77,11 @@ export function LectureZipModal({ lecture, onClose, onSaved }) {
     setProgress((current) => ({ ...current, phase: 'cancelling' }));
   }
 
-  return <Modal title="Tải ZIP bài giảng" busy={busy} onClose={onClose}>
+  return <Modal title="Tải lên giáo án / bài giảng (.zip)" busy={busy} onClose={onClose}>
     <form onSubmit={submit}>
       <div className="grid gap-3 wrap-anywhere">
         <p className="font-semibold">{lecture.title}</p>
+        <p className="muted">Một file ZIP gồm giáo án PDF, video và bài E-Learning của bài học.</p>
         <Field label="Tệp ZIP">
           <input type="file" accept=".zip" disabled={busy || Boolean(uploadedPath)}
             onChange={(event) => setFile(event.target.files[0] ?? null)} />

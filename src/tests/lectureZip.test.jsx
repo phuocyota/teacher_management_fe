@@ -74,10 +74,10 @@ async function openLectureZip(routes) {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: classroom.code }));
   await user.click(await screen.findByRole('button', { name: course.code }));
-  const zipAction = await screen.findByRole('button', { name: `Tải ZIP ${lecture.title}` });
-  expect(screen.getAllByRole('button', { name: /^Tải ZIP/ })).toEqual([zipAction]);
+  const zipAction = await screen.findByRole('button', { name: `Tải lên ZIP ${lecture.title}` });
+  expect(screen.getAllByRole('button', { name: /^Tải lên ZIP/ })).toEqual([zipAction]);
   await user.click(zipAction);
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('dialog', { name: 'Tải lên giáo án / bài giảng (.zip)' });
   return { adapter, user, dialog, form: within(dialog) };
 }
 
@@ -190,6 +190,42 @@ describe('tải tệp ZIP theo từng phần', () => {
     await expect(uploadLargeFile(file)).rejects.toThrow(message);
     expect(adapter).not.toHaveBeenCalled();
   });
+});
+
+it('tải lên ZIP từ Giáo án cho bài chưa có tài nguyên và làm mới liên kết tải về', async () => {
+  authSession.save({ userId: 'admin', userType: 'ADMIN', accessToken: 'test-token' });
+  let resources = [];
+  const adapter = mockApi({
+    'GET /courses/course-a': course,
+    'GET /lecture': () => ({ data: [{ ...lecture, resources }], total: 1 }),
+    [`GET ${lectureUrl}`]: { ...lecture, courseId: course.id, resources: [] },
+    [`PUT ${lectureUrl}`]: ({ data }) => {
+      ({ resources } = JSON.parse(data));
+      return { success: true };
+    },
+  });
+  render(<MemoryRouter initialEntries={['/giao-an/class-a/khoa/course-a']}><AppRoutes /></MemoryRouter>);
+  const user = userEvent.setup();
+  const upload = await screen.findByRole('button', { name: `Tải lên giáo án .zip ${lecture.title}` });
+  expect(screen.queryByRole('link', { name: 'Tải zip về' })).toBeNull();
+  await user.click(upload);
+  const form = within(screen.getByRole('dialog', { name: 'Tải lên giáo án / bài giảng (.zip)' }));
+  expect(form.getByText('Một file ZIP gồm giáo án PDF, video và bài E-Learning của bài học.')).toBeVisible();
+  await user.upload(form.getByLabelText('Tệp ZIP'), zip);
+  await user.click(form.getByRole('button', { name: 'Tải lên' }));
+
+  expect(await screen.findByRole('link', { name: 'Tải zip về' })).toHaveAttribute('href', expect.stringContaining(`/${zipPath}`));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const put = adapter.mock.calls.map(([config]) => config).find(({ method }) => method === 'put');
+  expect(JSON.parse(put.data).resources).toEqual([
+    { type: 'PDF', source: 'OFFLINE', url: zipPath },
+    { type: 'VIDEO', source: 'OFFLINE', url: zipPath },
+    { type: 'LESSON', source: 'OFFLINE', url: zipPath },
+  ]);
+  expect(requestOrder(adapter)).toEqual([
+    'GET /courses/course-a', 'GET /lecture', `POST ${initUrl}`, `POST ${chunkUrl}`, `POST ${completeUrl}`,
+    `GET ${lectureUrl}`, `PUT ${lectureUrl}`, 'GET /courses/course-a', 'GET /lecture',
+  ]);
 });
 
 describe('tải ZIP từ trang bài giảng', () => {

@@ -44,4 +44,4 @@ Nếu cần rollback và còn `dist.old`, từ thư mục repo đổi tên `dist
 
 ## Luồng nội dung
 
-PDF, video và bài E-Learning dùng URL public từ resource online. Tài nguyên offline có link tải ZIP. Trên trang `/bai-giang`, chọn **Tải ZIP** ở dòng bài giảng để phát hành tệp lên máy chủ và thay thế các liên kết offline. Các liên kết online được giữ nguyên.
+PDF, video và bài E-Learning dùng URL public từ resource online. Trên trang Giáo án (`/giao-an/:classId/khoa/:courseId`), chọn **Tải zip về** để tải tài nguyên offline hoặc **Tải lên giáo án .zip** để cập nhật ZIP của bài học. Trên trang `/bai-giang`, thao tác tương ứng là **Tải lên ZIP**. Một file ZIP gồm giáo án PDF, video và bài E-Learning của bài học. Khi tải lên thành công, các liên kết offline được thay thế và các liên kết online được giữ nguyên.

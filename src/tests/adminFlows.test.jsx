@@ -72,7 +72,7 @@ describe('luồng admin qua router và API client', () => {
       },
     });
     const view = await screen.findByRole('button', { name: 'Bài giảng E-Learning' });
-    expect(screen.getByRole('link', { name: 'Tải zip' }).getAttribute('href')).toContain('/uploads/bai-a.zip');
+    expect(screen.getByRole('link', { name: 'Tải zip về' }).getAttribute('href')).toContain('/uploads/bai-a.zip');
     await user.click(view);
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByTitle('Bài giảng A · Bài giảng E-Learning').getAttribute('src')).toContain('/uploads/bai-a/story.html');
