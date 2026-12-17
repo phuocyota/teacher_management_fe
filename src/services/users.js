@@ -12,5 +12,6 @@ export const users = {
   get: (id, signal) => api.get(`/users/${id}`, { signal }),
   create: (body) => api.post('/users', body),
   update: (id, body) => api.put(`/users/${id}`, body),
+  resetPassword: (id, newPassword) => api.patch(`/users/${id}/reset-password`, { newPassword }),
   remove: (id) => api.delete(`/users/${id}`),
 };

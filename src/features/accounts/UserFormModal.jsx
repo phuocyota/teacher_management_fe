@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { FormActions, Modal } from '../../components/Modal';
@@ -43,6 +44,7 @@ function oneYear() {
 
 function UserForm({ record, assigned, choices, mutation, save, onClose }) {
   const [groupKeyword, setGroupKeyword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const { register, control, setValue, getValues, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
       userName: record?.userName ?? '',
@@ -68,6 +70,13 @@ function UserForm({ record, assigned, choices, mutation, save, onClose }) {
   const options = [...new Map([...choices, ...assigned].map((row) => [row.id, row])).values()];
   const visibleGroups = options.filter((row) => matches(row, groupKeyword, groupKeys));
 
+  function validatePassword(value) {
+    if (!record) return !!value.trim() || 'Vui lòng nhập mật khẩu.';
+    if (!value) return true;
+    const length = Array.from(value).length;
+    return (length >= 6 && length <= 72) || 'Mật khẩu mới phải có từ 6 đến 72 ký tự.';
+  }
+
   function submit(values) {
     const body = {
       fullName: values.fullName.trim(),
@@ -90,7 +99,7 @@ function UserForm({ record, assigned, choices, mutation, save, onClose }) {
       body.password = values.password;
       if (values.email.trim()) body.email = values.email.trim();
     }
-    return save(body);
+    return save(body, record ? values.password : '');
   }
 
   return <form onSubmit={handleSubmit(submit)}>
@@ -98,10 +107,16 @@ function UserForm({ record, assigned, choices, mutation, save, onClose }) {
       {record && <Field label="Mã tài khoản" wide><input value={record.id} readOnly /></Field>}
       <Field label="Tài khoản" error={errors.userName?.message}><input readOnly={!!record} autoComplete="off"
         {...register('userName', { validate: requiredText })} /></Field>
-      <Field label="Mật khẩu" error={errors.password?.message}>
-        <input type="password" autoComplete="new-password" readOnly={!!record}
-          {...register('password', { validate: (value) => !!record || !!value.trim() || 'Vui lòng nhập mật khẩu.' })} />
-      </Field>
+      <div className={record ? 'password' : undefined}>
+        <Field label={record ? 'Mật khẩu mới' : 'Mật khẩu'} error={errors.password?.message}>
+          <input type={showPassword ? 'text' : 'password'} autoComplete="new-password"
+            placeholder={record ? 'Để trống nếu không đổi' : undefined}
+            {...register('password', { validate: validatePassword })} />
+        </Field>
+        {record && <button type="button" className="icon-button"
+          aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>}
+      </div>
       <Field label="Họ và tên" error={errors.fullName?.message}><input {...register('fullName', { validate: requiredText })} /></Field>
       <Field label="Email"><input type="email" readOnly={!!record} {...register('email')} /></Field>
       {details.map(([key, label, inputType]) => <Field key={key} label={label}>
@@ -176,6 +191,11 @@ export function UserFormModal({ id, onClose, onSaved }) {
 
   return <Modal title={id ? 'Sửa tài khoản' : 'Thêm tài khoản'} onClose={onClose} busy={mutation.busy}>
     <AsyncContent query={data}>{(result) => <UserForm {...result} mutation={mutation} onClose={onClose}
-      save={(body) => mutation.run(() => id ? users.update(id, body) : users.create(body), onSaved)} />}</AsyncContent>
+      save={(body, newPassword) => mutation.run(async () => {
+        if (!id) return users.create(body);
+        const updated = await users.update(id, body);
+        if (newPassword) await users.resetPassword(id, newPassword);
+        return updated;
+      }, onSaved)} />}</AsyncContent>
   </Modal>;
 }

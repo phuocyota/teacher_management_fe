@@ -46,6 +46,21 @@ function open(path, routes, signIn = true) {
   return { adapter, user: userEvent.setup() };
 }
 
+async function openAccountEditor(routes = {}) {
+  const { user, adapter } = open('/quan-ly-tai-khoan', {
+    'GET /groups': [group],
+    'GET /users': { items: [account], total: 1, page: 1, limit: 20 },
+    'GET /users/u1': account,
+    'GET /user-groups/user/u1': [group],
+    'PUT /users/u1': account,
+    ...routes,
+  });
+  await user.click(await screen.findByRole('button', { name: 'Sửa Giáo viên mẫu' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const password = await dialog.findByLabelText('Mật khẩu mới');
+  return { user, adapter, dialog, password };
+}
+
 describe('luồng admin qua router và API client', () => {
   it('đăng nhập từ route được bảo vệ và quay về login khi API trả 401', async () => {
     const { user, adapter } = open('/tai-khoan', {
@@ -178,6 +193,48 @@ describe('luồng admin qua router và API client', () => {
     });
     expect(body).not.toHaveProperty('gender');
     expect(body).not.toHaveProperty('password');
+  });
+
+  it('lưu tài khoản trước rồi gửi nguyên văn mật khẩu mới qua PATCH', async () => {
+    const { user, adapter, dialog, password } = await openAccountEditor({
+      'PATCH /users/u1/reset-password': undefined,
+    });
+    const newPassword = ' abcd ';
+    expect(password.type).toBe('password');
+    await user.type(password, newPassword);
+    await user.click(dialog.getByRole('button', { name: 'Hiện mật khẩu' }));
+    expect(password.type).toBe('text');
+    await user.click(dialog.getByRole('button', { name: 'Ẩn mật khẩu' }));
+    expect(password.type).toBe('password');
+
+    await user.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const writes = adapter.mock.calls.map(([config]) => config).filter((config) => config.method !== 'get');
+    expect(writes.map(({ method, url }) => [method, url])).toEqual([
+      ['put', '/users/u1'],
+      ['patch', '/users/u1/reset-password'],
+    ]);
+    const [put, patch] = writes;
+    expect(JSON.parse(put.data)).not.toHaveProperty('password');
+    expect(JSON.parse(put.data)).not.toHaveProperty('newPassword');
+    expect(JSON.parse(patch.data)).toEqual({ newPassword });
+  });
+
+  it('chỉ cập nhật tài khoản khi để trống mật khẩu mới', async () => {
+    const { user, adapter, dialog, password } = await openAccountEditor();
+    expect(password.value).toBe('');
+    await user.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(requests(adapter, 'put')).toHaveLength(1);
+    expect(requests(adapter, 'patch')).toHaveLength(0);
+  });
+
+  it('báo lỗi mật khẩu mới quá ngắn và không gửi yêu cầu lưu', async () => {
+    const { user, adapter, dialog, password } = await openAccountEditor();
+    await user.type(password, '12345');
+    await user.click(dialog.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await dialog.findByText('Mật khẩu mới phải có từ 6 đến 72 ký tự.')).toBeTruthy();
+    expect(adapter.mock.calls.every(([config]) => config.method === 'get')).toBe(true);
   });
 
   it('tải tài khoản ngay và gỡ nhóm bằng endpoint thành viên', async () => {
