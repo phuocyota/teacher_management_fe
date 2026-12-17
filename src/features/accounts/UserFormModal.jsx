@@ -1,12 +1,13 @@
+import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { FormActions, Modal } from '../../components/Modal';
-import { AsyncContent, EmptyState, ErrorText, Field } from '../../components/ui';
+import { AsyncContent, EmptyState, ErrorText, Field, matches, SearchInput } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { useMutation } from '../../hooks/useMutation';
 import { groups } from '../../services/groups';
 import { userGroups } from '../../services/userGroups';
 import { users } from '../../services/users';
-import { toggleId } from './userDirectory';
+import { groupKeys, toggleId } from './userDirectory';
 
 const permissions = [
   ['canCreateTeacherCode', 'Tạo mã giáo viên'],
@@ -41,6 +42,7 @@ function oneYear() {
 }
 
 function UserForm({ record, assigned, choices, mutation, save, onClose }) {
+  const [groupKeyword, setGroupKeyword] = useState('');
   const { register, control, setValue, getValues, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
       userName: record?.userName ?? '',
@@ -64,6 +66,7 @@ function UserForm({ record, assigned, choices, mutation, save, onClose }) {
   const type = register('userType');
   const duration = register('oneYear');
   const options = [...new Map([...choices, ...assigned].map((row) => [row.id, row])).values()];
+  const visibleGroups = options.filter((row) => matches(row, groupKeyword, groupKeys));
 
   function submit(values) {
     const body = {
@@ -134,11 +137,17 @@ function UserForm({ record, assigned, choices, mutation, save, onClose }) {
       <Controller control={control} name="groupIds" rules={{ validate: (ids) => !!ids.length || 'Chọn ít nhất một nhóm.' }}
         render={({ field, fieldState }) => <fieldset className="wide form-section">
           <legend>Nhóm</legend>
-          <div className="check-grid">
-            {options.map((row) => <label key={row.id}><input type="checkbox" checked={field.value.includes(row.id)}
-              onChange={() => field.onChange(toggleId(field.value, row.id))} /> {row.code} · {row.name}</label>)}
-          </div>
-          {!options.length && <EmptyState>Chưa có nhóm. Hãy tạo nhóm ở tab Nhóm.</EmptyState>}
+          {options.length ? <>
+            <div className="mb-2" onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault();
+            }}>
+              <SearchInput value={groupKeyword} onChange={setGroupKeyword} label="Tìm mã hoặc tên nhóm" />
+            </div>
+            {visibleGroups.length ? <div className="check-grid">
+              {visibleGroups.map((row) => <label key={row.id}><input type="checkbox" checked={field.value.includes(row.id)}
+                onChange={() => field.onChange(toggleId(field.value, row.id))} /> {row.code} · {row.name}</label>)}
+            </div> : <EmptyState>Không tìm thấy nhóm phù hợp.</EmptyState>}
+          </> : <EmptyState>Chưa có nhóm. Hãy tạo nhóm ở tab Nhóm.</EmptyState>}
           <ErrorText>{fieldState.error?.message}</ErrorText>
         </fieldset>} />
       <fieldset className="wide form-section" disabled={teacher}>

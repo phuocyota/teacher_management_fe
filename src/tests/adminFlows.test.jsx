@@ -112,6 +112,39 @@ describe('luồng admin qua router và API client', () => {
     expect(screen.getByRole('checkbox', { name: 'Chọn Nhóm Sáng tạo' }).checked).toBe(false);
   });
 
+  it('giữ nhóm đã chọn khi lọc và chỉ tạo tài khoản khi bấm nút lưu', async () => {
+    const otherGroup = { id: 'g2', code: '02', name: 'Nhóm Khám phá' };
+    const { user, adapter } = open('/quan-ly-tai-khoan', {
+      'GET /groups': [group, otherGroup],
+      'GET /users': { items: [], total: 0, page: 1, limit: 20 },
+      'POST /users': account,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Thêm tài khoản' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.type(await dialog.findByLabelText('Tài khoản', { exact: true }), account.userName);
+    await user.type(dialog.getByLabelText('Mật khẩu'), 'secret');
+    await user.type(dialog.getByLabelText('Họ và tên'), account.fullName);
+    await user.click(dialog.getByRole('checkbox', { name: '01 · Nhóm Sáng tạo' }));
+
+    const search = dialog.getByRole('searchbox', { name: 'Tìm mã hoặc tên nhóm' });
+    await user.type(search, otherGroup.code);
+    expect(dialog.queryByRole('checkbox', { name: '01 · Nhóm Sáng tạo' })).toBeNull();
+    await user.click(dialog.getByRole('checkbox', { name: '02 · Nhóm Khám phá' }));
+    await user.click(search);
+    await user.keyboard('{Enter}');
+    expect(requests(adapter, 'post')).toHaveLength(0);
+
+    await user.click(dialog.getByRole('button', { name: 'Tạo tài khoản' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const posts = requests(adapter, 'post');
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toBe('/users');
+    const body = JSON.parse(posts[0].data);
+    expect(body.groupIds).toEqual([group.id, otherGroup.id]);
+    expect(body).not.toHaveProperty('groupKeyword');
+  });
+
   it('sửa tài khoản và gửi đủ các cờ quyền độc lập', async () => {
     const { user, adapter } = open('/quan-ly-tai-khoan', {
       'GET /groups': [group],
