@@ -33,14 +33,11 @@ npm test
 
 1. Checkout nhánh `main` tại `/var/www/teacher_management_fe`. Tạo `.env` với `VITE_API_URL=https://be.kidostudent.kidoedu.vn`.
 2. Cập nhật CORS của backend với HTTPS origin của admin trước khi phát hành. Cấu hình Nginx theo `deploy/nginx.admin.conf`, thay `ADMIN_DOMAIN_PLACEHOLDER` bằng domain đã chốt, kiểm tra bằng `nginx -t` rồi reload và cấu hình HTTPS bằng Certbot.
-3. Chạy lệnh dưới đây trên VPS. Script kéo `origin/main` bằng fast-forward, dùng `npm ci` khi lockfile thay đổi và build vào `dist.new` trước khi thay bản đang phục vụ. Bản trước được giữ ở `dist.old`.
-
+3. Chạy lệnh dưới đây trên VPS. Script kéo `origin/main` bằng fast-forward, cài lại bằng pnpm khi lockfile thay đổi và build vào `dist.new` trước khi thay bản đang phục vụ.
 ```bash
 cd /var/www/teacher_management_fe
 bash deploy.sh
 ```
-
-Nếu cần rollback và còn `dist.old`, từ thư mục repo đổi tên `dist` sang một tên sao lưu chưa tồn tại, rồi đổi `dist.old` thành `dist`. Thao tác ảnh hưởng đến bản web đang phục vụ.
 
 ## Luồng nội dung
 

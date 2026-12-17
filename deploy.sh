@@ -14,22 +14,15 @@ if [[ -f node_modules/.tmfe-lock-hash ]]; then
   installed_hash="$(cat node_modules/.tmfe-lock-hash)"
 fi
 if [[ "$installed_hash" != "$lock_hash" ]]; then
-  npm ci --include=dev
+  # Cài bằng pnpm (store dùng chung, tiết kiệm dung lượng); package-lock.json vẫn là nguồn chuẩn
+  pnpm import
+  pnpm install --frozen-lockfile --allow-build=esbuild --allow-build=canvas --config.strict-dep-builds=false
   printf '%s\n' "$lock_hash" > node_modules/.tmfe-lock-hash
 fi
 
 npm run build -- --outDir dist.new --emptyOutDir
 [[ -s dist.new/index.html ]] || { printf 'Build thiếu dist.new/index.html.\n' >&2; exit 1; }
 
-rm -rf -- dist.old
-if [[ -e dist ]]; then
-  mv -- dist dist.old
-fi
-if ! mv -- dist.new dist; then
-  if [[ -e dist.old ]]; then
-    mv -- dist.old dist
-  fi
-  printf 'Không kích hoạt được bản build mới.\n' >&2
-  exit 1
-fi
+rm -rf -- dist
+mv -- dist.new dist
 printf 'Đã triển khai %s\n' "$(git rev-parse --short HEAD)"
