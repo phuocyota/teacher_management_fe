@@ -147,7 +147,9 @@ describe('luồng admin qua router và API client', () => {
     expect(within(upload).getByTitle(resource.from).closest('a')).toBeNull();
     expect(within(upload).getByTitle(resource.to).getAttribute('href')).toContain('/uploads/new.pdf');
     const userCalls = adapter.mock.calls.filter(([config]) => config.url === '/users');
-    expect(userCalls.at(-1)[0].params).toEqual({ page: 1, limit: 1000 });
+    expect(userCalls.map(([config]) => config.params)).toEqual([
+      { page: 1, limit: 50, userType: 'TEACHER' }, { page: 1, limit: 50 },
+    ]);
   });
 
   it('lọc lịch sử theo thao tác và quay về trang đầu', async () => {
@@ -164,6 +166,14 @@ describe('luồng admin qua router và API client', () => {
     await screen.findByText('Trang 1/2');
     const calls = adapter.mock.calls.filter(([config]) => config.url === '/lecture/history');
     expect(calls.at(-1)[0].params).toEqual({ page: 1, size: 20, action: 'CREATE' });
+
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-12-15' } });
+    await screen.findByText('Trang 1/2');
+    await waitFor(() => expect(adapter.mock.calls.filter(([config]) => config.url === '/lecture/history').at(-1)[0].params)
+      .toEqual({ page: 1, size: 20, action: 'CREATE', fromDate: '2026-12-01', toDate: '2026-12-15' }));
   });
 
   it('xem bài có resource từ một request danh sách, không tải chi tiết từng bài', async () => {
