@@ -81,6 +81,91 @@ describe('luồng admin qua router và API client', () => {
     expect(authSession.read()).toBeNull();
   });
 
+  it('xem lịch sử tải, phân trang và lọc theo giáo viên cùng từ khóa', async () => {
+    const log = {
+      id: 'log-a', createdAt: '2026-01-02T01:05:00Z', user: account, lecture,
+      type: 'PDF', path: 'uploads/bai-a.pdf',
+    };
+    const { user, adapter } = open('/lich-su-tai', {
+      'GET /users': { items: [account], total: 1, page: 1, limit: 1000 },
+      'GET /lecture/download-log': ({ params }) => ({
+        data: [log], total: 21, page: params.page, size: params.size,
+      }),
+    });
+    const requests = () => adapter.mock.calls.map(([config]) => config)
+      .filter((config) => config.url === '/lecture/download-log').map((config) => config.params);
+
+    const row = within(await screen.findByRole('row', { name: /Bài giảng A/ }));
+    for (const value of ['02/01/2026 08:05', account.fullName, account.userName, lecture.code, lecture.title, log.type]) {
+      expect(row.getByText(value)).toBeTruthy();
+    }
+    expect(row.getByRole('link', { name: log.path }).getAttribute('href')).toContain('/uploads/bai-a.pdf');
+    expect(requests()).toEqual([{ page: 1, size: 20 }]);
+
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    expect(requests().at(-1)).toEqual({ page: 2, size: 20 });
+    const teacher = screen.getByRole('combobox', { name: 'Giáo viên' });
+    await user.selectOptions(teacher, account.id);
+    await screen.findByText('Trang 1/2');
+    expect(requests().at(-1)).toEqual({ page: 1, size: 20, userId: account.id });
+
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    await user.type(screen.getByRole('searchbox'), 'Bài giảng');
+    await screen.findByText('Trang 1/2');
+    expect(requests().at(-1)).toEqual({ page: 1, size: 20, userId: account.id, search: 'Bài giảng' });
+    await user.selectOptions(teacher, '');
+    await waitFor(() => expect(requests().at(-1)).toEqual({ page: 1, size: 20, search: 'Bài giảng' }));
+  });
+
+  it('hiển thị thay đổi thông tin và chỉ liên kết file mới khi thay PDF', async () => {
+    const entry = {
+      createdAt: '2026-01-02T01:05:00Z', user: account, lectureCode: lecture.code, lectureTitle: lecture.title,
+    };
+    const resource = { change: 'REPLACE', type: 'PDF', source: 'ONLINE', from: 'uploads/old.pdf', to: 'uploads/new.pdf' };
+    const { user, adapter } = open('/lich-su-tai', {
+      'GET /users': { items: [account], total: 1, page: 1, limit: 1000 },
+      'GET /lecture/download-log': { data: [], total: 0, page: 1, size: 20 },
+      'GET /lecture/history': {
+        data: [
+          { ...entry, id: 'edit', action: 'UPDATE', changes: { fields: {
+            title: { from: 'Cũ', to: 'Mới' }, orderColumn: { from: null, to: 0 },
+          } } },
+          { ...entry, id: 'file', action: 'UPLOAD', changes: { resources: [resource] } },
+        ], total: 2, page: 1, size: 20,
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Tải lên & chỉnh sửa' }));
+    const edit = within(await screen.findByRole('row', { name: /Chỉnh sửa/ }));
+    for (const value of ['02/01/2026 08:05', account.fullName, account.userName, lecture.code, lecture.title,
+      'Tên bài: Cũ → Mới', 'STT: — → 0']) {
+      expect(edit.getByText(value)).toBeTruthy();
+    }
+    const upload = screen.getByRole('row', { name: /Thay PDF/ });
+    expect(upload.textContent).toContain('Thay PDF: old.pdf → new.pdf');
+    expect(within(upload).getByTitle(resource.from).closest('a')).toBeNull();
+    expect(within(upload).getByTitle(resource.to).getAttribute('href')).toContain('/uploads/new.pdf');
+    const userCalls = adapter.mock.calls.filter(([config]) => config.url === '/users');
+    expect(userCalls.at(-1)[0].params).toEqual({ page: 1, limit: 1000 });
+  });
+
+  it('lọc lịch sử theo thao tác và quay về trang đầu', async () => {
+    const { user, adapter } = open('/lich-su-tai?tab=tai-len', {
+      'GET /users': { items: [account], total: 1, page: 1, limit: 1000 },
+      'GET /lecture/history': ({ params }) => ({
+        data: [{ id: 'create', action: 'CREATE', user: null, changes: { resources: [] } }],
+        total: 21, page: params.page, size: params.size,
+      }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Thao tác' }), 'CREATE');
+    await screen.findByText('Trang 1/2');
+    const calls = adapter.mock.calls.filter(([config]) => config.url === '/lecture/history');
+    expect(calls.at(-1)[0].params).toEqual({ page: 1, size: 20, action: 'CREATE' });
+  });
+
   it('xem bài có resource từ một request danh sách, không tải chi tiết từng bài', async () => {
     const { user, adapter } = open('/giao-an/class-a/khoa/course-a', {
       'GET /courses/course-a': course,

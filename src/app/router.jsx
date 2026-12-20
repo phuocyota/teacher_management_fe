@@ -3,6 +3,7 @@ import { PageHeader } from '../components/ui';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { AssignLecturesPage } from '../features/assign/AssignLecturesPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { DownloadLogsPage } from '../features/download-logs/DownloadLogsPage';
 import { ExamDetailPage } from '../features/exams/ExamDetailPage';
 import { ExamListPage } from '../features/exams/ExamListPage';
 import { IntroPage } from '../features/intro/IntroPage';
@@ -31,6 +32,7 @@ export function AppRoutes() {
         <Route path="giao-an/:classId" element={<MonthGridPage />} />
         <Route path="giao-an/:classId/khoa/:courseId" element={<LectureListPage />} />
         <Route path="bai-giang" element={<LectureAdminPage />} />
+        <Route path="lich-su-tai" element={<DownloadLogsPage />} />
         <Route path="quan-ly-tai-khoan" element={<AccountsPage />} />
         <Route path="truong-hoc" element={<SchoolsPage />} />
         <Route path="de-thi" element={<ExamListPage />} />
