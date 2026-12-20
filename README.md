@@ -17,7 +17,7 @@ Mở http://localhost:5175 và đăng nhập bằng tài khoản `ADMIN` hoặc 
 | Biến | Dev | Production |
 |---|---|---|
 | `VITE_API_URL` | `/api` | `https://be.kidostudent.kidoedu.vn` |
-| `VITE_API_PROXY_TARGET` | `http://160.250.132.143:3001`, hoặc `http://localhost:3001` nếu chạy backend local | Vite dev proxy không dùng trên production |
+| `VITE_API_PROXY_TARGET` | Địa chỉ backend dùng cho dev proxy, ví dụ `http://localhost:3001` khi chạy backend local | Vite dev proxy không dùng trên production |
 
 Vite bỏ tiền tố `/api` khi chuyển tiếp tới backend. Các biến `VITE_*` được đưa vào bundle, chỉ đặt cấu hình public ở đây.
 
