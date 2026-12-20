@@ -88,6 +88,7 @@ describe('luồng admin qua router và API client', () => {
     };
     const { user, adapter } = open('/lich-su-tai', {
       'GET /users': { items: [account], total: 1, page: 1, limit: 1000 },
+      'GET /groups': [group],
       'GET /lecture/download-log': ({ params }) => ({
         data: [log], total: 21, page: params.page, size: params.size,
       }),
@@ -117,6 +118,11 @@ describe('luồng admin qua router và API client', () => {
     expect(requests().at(-1)).toEqual({ page: 1, size: 20, userId: account.id, search: 'Bài giảng' });
     await user.selectOptions(teacher, '');
     await waitFor(() => expect(requests().at(-1)).toEqual({ page: 1, size: 20, search: 'Bài giảng' }));
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Nhóm' }), group.id);
+    await waitFor(() => expect(requests().at(-1)).toEqual({ page: 1, size: 20, search: 'Bài giảng', groupId: group.id }));
+    const userCalls = adapter.mock.calls.filter(([config]) => config.url === '/users');
+    expect(userCalls.at(-1)[0].params).toEqual({ page: 1, limit: 50, userType: 'TEACHER', groupId: group.id });
   });
 
   it('hiển thị thay đổi thông tin và chỉ liên kết file mới khi thay PDF', async () => {
@@ -126,6 +132,7 @@ describe('luồng admin qua router và API client', () => {
     const resource = { change: 'REPLACE', type: 'PDF', source: 'ONLINE', from: 'uploads/old.pdf', to: 'uploads/new.pdf' };
     const { user, adapter } = open('/lich-su-tai', {
       'GET /users': { items: [account], total: 1, page: 1, limit: 1000 },
+      'GET /groups': [group],
       'GET /lecture/download-log': { data: [], total: 0, page: 1, size: 20 },
       'GET /lecture/history': {
         data: [
