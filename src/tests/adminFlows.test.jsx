@@ -81,6 +81,45 @@ describe('luồng admin qua router và API client', () => {
     expect(authSession.read()).toBeNull();
   });
 
+  it('xem lịch sử đăng nhập, phân trang và lọc theo từ khóa cùng khoảng ngày', async () => {
+    const log = {
+      id: 'login-a', userId: account.id, user: { ...account, userType: 'TEACHER' },
+      createdAt: '2026-01-01T18:05:00Z', ip: '192.0.2.1',
+    };
+    const { user, adapter } = open('/lich-su-dang-nhap', {
+      'GET /login-log': ({ params }) => ({
+        data: [params.page === 1 ? log : { ...log, id: 'login-b', user: null, ip: null }],
+        total: 21, page: params.page, size: params.size,
+      }),
+    });
+    const requests = () => adapter.mock.calls.map(([config]) => config.params);
+    const row = within(await screen.findByRole('row', { name: /192\.0\.2\.1/ }));
+    for (const value of ['02/01/2026 01:05', account.fullName, account.userName, 'Giáo viên', log.ip]) {
+      expect(row.getByText(value)).toBeTruthy();
+    }
+    expect(requests()).toEqual([{ page: 1, size: 20 }]);
+
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(requests().at(-1)).toEqual({ page: 2, size: 20 });
+
+    await user.type(screen.getByRole('searchbox'), ' giaovien ');
+    await screen.findByText('Trang 1/2');
+    const filters = { page: 1, size: 20, search: 'giaovien' };
+    expect(requests().at(-1)).toEqual(filters);
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-01-01' } });
+    await screen.findByText('Trang 1/2');
+    expect(requests().at(-1)).toEqual({ ...filters, fromDate: '2026-01-01' });
+    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-01-02' } });
+    const range = { ...filters, fromDate: '2026-01-01', toDate: '2026-01-02' };
+    await waitFor(() => expect(requests().at(-1)).toEqual(range));
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    await waitFor(() => expect(requests().slice(-2)).toEqual([range, range]));
+  });
+
   it('xem lịch sử tải, phân trang và lọc theo giáo viên cùng từ khóa', async () => {
     const log = {
       id: 'log-a', createdAt: '2026-01-02T01:05:00Z', user: account, lecture,

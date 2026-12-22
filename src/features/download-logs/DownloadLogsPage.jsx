@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { DataTable } from '../../components/DataTable';
+import { renderUser, timeColumn } from '../../components/historyColumns';
 import { Pagination } from '../../components/Pagination';
 import { AsyncContent, Field, PageHeader, Panel, SearchInput, Tabs } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
@@ -11,19 +12,6 @@ import { groups } from '../../services/groups';
 import { lectureHistory } from '../../services/lectureHistory';
 import { HistoryDetails } from './HistoryDetails';
 import { users } from '../../services/users';
-
-const dateFormat = new Intl.DateTimeFormat('vi-VN', {
-  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh',
-});
-const timeFormat = new Intl.DateTimeFormat('vi-VN', {
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Ho_Chi_Minh',
-});
-
-function historyTime(value) {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return '—';
-  return <span className="whitespace-nowrap">{dateFormat.format(date)} {timeFormat.format(date)}</span>;
-}
 
 function downloadFile(path) {
   if (!path) return '—';
@@ -37,14 +25,6 @@ const tabs = [['tai-xuong', 'Tải xuống'], ['tai-len', 'Tải lên & chỉnh 
 const actions = {
   CREATE: 'Tạo mới', UPDATE: 'Chỉnh sửa', UPLOAD: 'Tải lên', DELETE: 'Xóa',
 };
-const timeColumn = { key: 'createdAt', label: 'Thời gian', render: (row) => historyTime(row.createdAt) };
-
-function renderUser({ user }) {
-  return <>
-    {user?.fullName || user?.userName || '—'}
-    {user?.fullName && user.userName && <small className="muted block">{user.userName}</small>}
-  </>;
-}
 
 const downloadColumns = [
   timeColumn,

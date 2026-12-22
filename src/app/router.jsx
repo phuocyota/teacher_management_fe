@@ -9,6 +9,7 @@ import { ExamListPage } from '../features/exams/ExamListPage';
 import { IntroPage } from '../features/intro/IntroPage';
 import { LectureAdminPage } from '../features/lecture-admin/LectureAdminPage';
 import { ClassGridPage, LectureListPage, MonthGridPage } from '../features/lesson-plan/LessonPlanPages';
+import { LoginLogsPage } from '../features/login-logs/LoginLogsPage';
 import { MyAccountPage } from '../features/me/MyAccountPage';
 import { SchoolsPage } from '../features/schools/SchoolsPage';
 import { AdminLayout } from './AdminLayout';
@@ -34,6 +35,7 @@ export function AppRoutes() {
         <Route path="bai-giang" element={<LectureAdminPage />} />
         <Route path="lich-su-tai" element={<DownloadLogsPage />} />
         <Route path="quan-ly-tai-khoan" element={<AccountsPage />} />
+        <Route path="lich-su-dang-nhap" element={<LoginLogsPage />} />
         <Route path="truong-hoc" element={<SchoolsPage />} />
         <Route path="de-thi" element={<ExamListPage />} />
         <Route path="de-thi/:examSetId" element={<ExamDetailPage />} />
