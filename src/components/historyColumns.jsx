@@ -5,7 +5,7 @@ const timeFormat = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-function historyTime(value) {
+export function historyTime(value) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return '—';
   return <span className="whitespace-nowrap">{dateFormat.format(date)} {timeFormat.format(date)}</span>;

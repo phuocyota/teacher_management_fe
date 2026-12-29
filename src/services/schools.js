@@ -28,6 +28,22 @@ export function schoolStudents(id, { page, size, search, studentGroupId }, signa
   }, signal);
 }
 
+export async function schoolScores(id, { page, limit, groupId, fromDate, toDate }, signal) {
+  const params = {
+    schoolId: id, page, limit, ...(groupId && { groupId }), ...(fromDate && { fromDate }), ...(toDate && { toDate }),
+  };
+  const body = await api.get('/report/attempt/student', { params, signal });
+  if (!Array.isArray(body?.attempts) || !body.summary) {
+    throw new Error('Dữ liệu điểm thi từ máy chủ không hợp lệ.');
+  }
+  const result = normalizePage(body, { rowsKey: 'attempts', page, size: limit });
+  return {
+    ...result,
+    summary: body.summary,
+    attempts: result.attempts.map((row) => ({ ...row, id: row.attemptId })),
+  };
+}
+
 export const exportStudentAccounts = (id) =>
   downloadExcel(`/school/${encodeURIComponent(id)}/export-student-accounts`, 'tai-khoan-hoc-sinh.xlsx');
 
@@ -54,3 +70,17 @@ export async function updateClassSubjects(id, subjectIds) {
   }
   return row;
 }
+
+export async function homeroomTeachers(schoolId, signal) {
+  const rows = await api.get('/student-group/homeroom-teachers', { params: { schoolId }, signal });
+  if (!Array.isArray(rows) || rows.some((row) => !Array.isArray(row?.teachers))) {
+    throw new Error('Dữ liệu giáo viên chủ nhiệm từ máy chủ không hợp lệ.');
+  }
+  return rows;
+}
+
+export const addHomeroomTeacher = (classId, userId) =>
+  api.post(`/student-group/${encodeURIComponent(classId)}/homeroom-teachers`, { userId });
+
+export const removeHomeroomTeacher = (classId, userId) =>
+  api.delete(`/student-group/${encodeURIComponent(classId)}/homeroom-teachers/${encodeURIComponent(userId)}`);

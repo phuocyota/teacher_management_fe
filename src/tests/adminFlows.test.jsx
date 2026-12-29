@@ -542,6 +542,154 @@ describe('quản lý trường học', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
+  it('xem điểm thi của trường, phân trang và về trang đầu khi lọc lớp hoặc ngày', async () => {
+    const path = '/report/attempt/student';
+    const attempt = {
+      studentName: 'Nguyễn An', studentCode: 'HS01', className: classroom.name, examSetName: 'Toán',
+      questionBankName: 'Đại số', startedAt: '2026-12-01T18:00:00Z', submittedAt: null,
+    };
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': paged([school], { size: 10 }),
+      'GET /student-group/subjects': [{ ...classroom, subjects: [] }],
+      [`GET ${path}`]: ({ params }) => ({
+        page: params.page, limit: 20, total: 21,
+        summary: { totalAttempts: 21, averageScore: 4.125, highestScore: 8.5 },
+        attempts: [
+          { ...attempt, attemptId: 'a', status: 'SUBMITTED', score: 8.5, submittedAt: '2026-12-01T18:30:00Z' },
+          { ...attempt, attemptId: 'b', status: 'EXPIRED', score: 0 },
+          { ...attempt, attemptId: 'c', status: 'DOING', score: null },
+        ],
+      }),
+    });
+    const params = () => requests(adapter, 'get').filter(({ url }) => url === path).at(-1).params;
+    const initial = { schoolId: school.id, page: 1, limit: 20 };
+    await user.click(await screen.findByRole('button', { name: 'Điểm thi Trường Mẫu' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Điểm thi của Trường Mẫu' }));
+    await dialog.findByText('Số lượt làm bài: 21 · Điểm trung bình: 4,13 · Điểm cao nhất: 8,5');
+    expect(params()).toStrictEqual(initial);
+    const submitted = within(dialog.getByRole('row', { name: /Đã nộp/ }));
+    expect(submitted.getByText('8,5')).toBeTruthy();
+    expect(submitted.getByText('02/12/2026 01:30')).toBeTruthy();
+    expect(within(dialog.getByRole('row', { name: /Hết giờ/ })).getByText('0')).toBeTruthy();
+    const doing = within(dialog.getByRole('row', { name: /Đang làm/ }));
+    expect(doing.getByText('—')).toBeTruthy();
+    expect(doing.getByText('02/12/2026 01:00')).toBeTruthy();
+
+    const nextPage = async () => {
+      await user.click(dialog.getByRole('button', { name: 'Trang sau' }));
+      await dialog.findByText('Trang 2/2');
+    };
+    await nextPage();
+    expect(params()).toStrictEqual({ ...initial, page: 2 });
+    await user.selectOptions(dialog.getByLabelText('Lọc theo lớp'), classroom.id);
+    await dialog.findByText('Trang 1/2');
+    const filtered = { ...initial, groupId: classroom.id };
+    expect(params()).toStrictEqual(filtered);
+
+    await nextPage();
+    const fromDate = '2026-12-01';
+    const toDate = '2026-12-03';
+    fireEvent.change(dialog.getByLabelText('Từ ngày'), { target: { value: fromDate } });
+    await dialog.findByText('Trang 1/2');
+    expect(params()).toStrictEqual({ ...filtered, fromDate });
+    await nextPage();
+    fireEvent.change(dialog.getByLabelText('Đến ngày'), { target: { value: toDate } });
+    await dialog.findByText('Trang 1/2');
+    expect(params()).toStrictEqual({ ...filtered, fromDate, toDate });
+  });
+
+  async function openHomeroom(routes) {
+    const { user, adapter } = open('/truong-hoc?tab=truong', {
+      'GET /zone': paged([zone]),
+      'GET /school': paged([school], { size: 10 }),
+      'GET /student-group/homeroom-teachers': [{ ...classroom, teachers: [account] }],
+      ...routes,
+    });
+    await user.click(await screen.findByRole('button', { name: 'Chủ nhiệm Trường Mẫu' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Giáo viên chủ nhiệm của Trường Mẫu' }));
+    await dialog.findByText(classroom.name);
+    return { user, adapter, dialog };
+  }
+
+  it('lọc lớp, tìm giáo viên và thêm chủ nhiệm mà vẫn giữ giáo viên cũ', async () => {
+    const teacher = { id: 'u2', userName: 'mai', fullName: null };
+    let teachers = [account];
+    let finish;
+    const { user, adapter, dialog } = await openHomeroom({
+      'GET /student-group/homeroom-teachers': () => [
+        { ...classroom, teachers }, { id: 'class-b', code: 'B', name: 'Lớp B', teachers: [] },
+      ],
+      'GET /users': ({ params }) => ({
+        items: params.search === 'mai' ? [teacher] : [account], total: 1, page: 1, size: 10,
+      }),
+      'POST /student-group/class-a/homeroom-teachers': () => new Promise((resolve) => {
+        finish = () => {
+          teachers = [account, teacher];
+          resolve();
+        };
+      }),
+    });
+    const loads = () => requests(adapter, 'get').filter(({ url }) => url === '/student-group/homeroom-teachers');
+    expect(loads()[0].params).toEqual({ schoolId: school.id });
+    expect(dialog.getByText('Chưa có chủ nhiệm')).toBeTruthy();
+    expect(dialog.getByText(account.userName)).toBeTruthy();
+    await user.type(dialog.getByLabelText('Tìm lớp'), 'lớp a');
+    expect(dialog.queryByText('Lớp B')).toBeNull();
+    await user.click(dialog.getByLabelText('Thêm chủ nhiệm lớp Lớp A'));
+    expect((await dialog.findByText('Đã là chủ nhiệm')).disabled).toBe(true);
+    await user.type(dialog.getByLabelText('Tìm giáo viên'), 'mai');
+    const choose = await dialog.findByLabelText('Chọn mai');
+    expect(requests(adapter, 'get').at(-1)).toMatchObject({
+      url: '/users', params: { page: 1, limit: 10, search: 'mai', userType: 'TEACHER' },
+    });
+    await user.click(choose);
+    const [post] = requests(adapter, 'post');
+    expect(post.url).toBe('/student-group/class-a/homeroom-teachers');
+    expect(JSON.parse(post.data)).toEqual({ userId: teacher.id });
+    expect(choose.disabled).toBe(true);
+    expect(dialog.getByLabelText('Đóng').disabled).toBe(true);
+    expect(dialog.getByLabelText('Gỡ Giáo viên mẫu khỏi lớp Lớp A').disabled).toBe(true);
+    finish();
+    await dialog.findByLabelText('Gỡ mai khỏi lớp Lớp A');
+    expect(loads()).toHaveLength(2);
+    expect(dialog.getByLabelText('Gỡ Giáo viên mẫu khỏi lớp Lớp A')).toBeTruthy();
+    expect(dialog.queryByLabelText('Tìm giáo viên')).toBeNull();
+    expect(dialog.getByLabelText('Tìm lớp').value).toBe('lớp a');
+    expect(toast.success).toHaveBeenCalledWith('Thêm giáo viên chủ nhiệm thành công.');
+  });
+
+  it('chỉ gỡ chủ nhiệm khi xác nhận và tải lại lớp', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    let teachers = [account];
+    const { user, adapter, dialog } = await openHomeroom({
+      'GET /student-group/homeroom-teachers': () => [{ ...classroom, teachers }],
+      'DELETE /student-group/class-a/homeroom-teachers/u1': () => { teachers = []; },
+    });
+    const remove = dialog.getByLabelText('Gỡ Giáo viên mẫu khỏi lớp Lớp A');
+    await user.click(remove);
+    expect(requests(adapter, 'delete')).toHaveLength(0);
+    await user.click(remove);
+    await dialog.findByText('Chưa có chủ nhiệm');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(requests(adapter, 'delete').map(({ url }) => url)).toEqual(['/student-group/class-a/homeroom-teachers/u1']);
+  });
+
+  it('hiển thị lỗi thêm chủ nhiệm ngay trong lớp và cho phép thử lại', async () => {
+    const { user, dialog } = await openHomeroom({
+      'GET /users': { items: [{ id: 'u2', userName: 'mai' }], total: 1 },
+      'POST /student-group/class-a/homeroom-teachers': (config) => {
+        throw new AxiosError('404', 'ERR_BAD_REQUEST', config, undefined, {
+          status: 404, data: { message: 'Không tìm thấy tài khoản giáo viên.' },
+        });
+      },
+    });
+    await user.click(dialog.getByLabelText('Thêm chủ nhiệm lớp Lớp A'));
+    await user.click(await dialog.findByLabelText('Chọn mai'));
+    expect((await dialog.findByRole('alert')).textContent).toBe('Không tìm thấy tài khoản giáo viên.');
+    expect(dialog.getByLabelText('Chọn mai').disabled).toBe(false);
+  });
+
   it('gửi toàn bộ môn, xác nhận khi đóng có thay đổi hoặc gỡ hết môn', async () => {
     const math = { id: 'math', name: 'Toán', code: 'T' };
     const english = { id: 'english', name: 'Tiếng Anh', code: 'A' };
