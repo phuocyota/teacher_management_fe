@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DataTable } from '../../components/DataTable';
+import { GroupFilter } from '../../components/GroupFilter';
 import { renderUser, timeColumn } from '../../components/historyColumns';
 import { Pagination } from '../../components/Pagination';
 import { AsyncContent, Field, PageHeader, Panel, SearchInput } from '../../components/ui';
@@ -22,11 +23,12 @@ const columns = [
   { key: 'ip', label: 'IP' },
 ];
 
-function LoginLogTable({ search, fromDate, toDate, revision }) {
+function LoginLogTable({ search, userType, groupId, fromDate, toDate, revision }) {
   const [page, setPage] = useState(1);
   const logs = useAsync((signal) => loginLogs.list({
-    page, size: 20, ...(search && { search }), ...(fromDate && { fromDate }), ...(toDate && { toDate }),
-  }, signal), [page, search, fromDate, toDate, revision]);
+    page, size: 20, ...(search && { search }), ...(userType && { userType }), ...(groupId && { groupId }),
+    ...(fromDate && { fromDate }), ...(toDate && { toDate }),
+  }, signal), [page, search, userType, groupId, fromDate, toDate, revision]);
 
   return <AsyncContent query={logs}>{(result) => <>
     <DataTable rows={result.data} columns={columns} empty="Không có lịch sử đăng nhập." />
@@ -36,6 +38,8 @@ function LoginLogTable({ search, fromDate, toDate, revision }) {
 
 export function LoginLogsPage() {
   const [keyword, setKeyword] = useState('');
+  const [userType, setUserType] = useState('');
+  const [groupId, setGroupId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [revision, setRevision] = useState(0);
@@ -46,6 +50,13 @@ export function LoginLogsPage() {
     <Panel title="Danh sách lượt đăng nhập">
       <div className="toolbar">
         <SearchInput value={keyword} onChange={setKeyword} label="Tìm tên đăng nhập, họ tên hoặc IP" />
+        <Field label="Loại tài khoản">
+          <select value={userType} onChange={(event) => setUserType(event.target.value)}>
+            <option value="">Tất cả</option>
+            {Object.entries(userTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </Field>
+        <GroupFilter value={groupId} onChange={setGroupId} />
         <Field label="Từ ngày">
           <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
         </Field>
@@ -54,7 +65,8 @@ export function LoginLogsPage() {
         </Field>
         <button type="button" onClick={() => setRevision((value) => value + 1)}>Làm mới</button>
       </div>
-      <LoginLogTable key={`${search}:${fromDate}:${toDate}`} search={search} fromDate={fromDate} toDate={toDate}
+      <LoginLogTable key={`${search}:${userType}:${groupId}:${fromDate}:${toDate}`}
+        search={search} userType={userType} groupId={groupId} fromDate={fromDate} toDate={toDate}
         revision={revision} />
     </Panel>
   </>;

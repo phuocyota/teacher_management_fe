@@ -87,12 +87,14 @@ describe('luồng admin qua router và API client', () => {
       createdAt: '2026-01-01T18:05:00Z', ip: '192.0.2.1',
     };
     const { user, adapter } = open('/lich-su-dang-nhap', {
+      'GET /groups': [group],
       'GET /login-log': ({ params }) => ({
         data: [params.page === 1 ? log : { ...log, id: 'login-b', user: null, ip: null }],
         total: 21, page: params.page, size: params.size,
       }),
     });
-    const requests = () => adapter.mock.calls.map(([config]) => config.params);
+    const requests = () => adapter.mock.calls.filter(([config]) => config.url === '/login-log')
+      .map(([config]) => config.params);
     const row = within(await screen.findByRole('row', { name: /192\.0\.2\.1/ }));
     for (const value of ['02/01/2026 01:05', account.fullName, account.userName, 'Giáo viên', log.ip]) {
       expect(row.getByText(value)).toBeTruthy();
@@ -118,6 +120,26 @@ describe('luồng admin qua router và API client', () => {
     await waitFor(() => expect(requests().at(-1)).toEqual(range));
     await user.click(screen.getByRole('button', { name: 'Làm mới' }));
     await waitFor(() => expect(requests().slice(-2)).toEqual([range, range]));
+
+    const role = screen.getByLabelText('Loại tài khoản');
+    const groupSelect = screen.getByLabelText('Nhóm');
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    await user.selectOptions(role, 'Giáo viên');
+    await screen.findByText('Trang 1/2');
+    const teachers = { ...range, userType: 'TEACHER' };
+    expect(requests().at(-1)).toStrictEqual(teachers);
+
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    await user.selectOptions(groupSelect, group.id);
+    await screen.findByText('Trang 1/2');
+    expect(requests().at(-1)).toStrictEqual({ ...teachers, groupId: group.id });
+
+    await user.selectOptions(role, 'Tất cả');
+    await waitFor(() => expect(requests().at(-1)).toStrictEqual({ ...range, groupId: group.id }));
+    await user.selectOptions(groupSelect, 'Tất cả');
+    await waitFor(() => expect(requests().at(-1)).toStrictEqual(range));
   });
 
   it('xem lịch sử tải, phân trang và lọc theo giáo viên cùng từ khóa', async () => {
@@ -488,6 +510,151 @@ function mockDownload() {
   return { filenames, createObjectURL, revokeObjectURL };
 }
 
+describe('quản lý bài thi', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const other = { id: 'school-b', name: 'Trường An' };
+  const attempt = {
+    attemptId: 'a', studentName: 'Nguyễn An', studentCode: 'HS/01', examSetName: 'Toán',
+    questionBankName: 'Đại số: 1?', status: 'SUBMITTED',
+  };
+  const routes = {
+    'GET /school': paged([school, other]),
+    'GET /student-group/subjects': [{ ...classroom, subjects: [] }],
+    'GET /report/attempt/student': ({ params }) => ({
+      page: params.page, limit: 20, total: 21, summary: { totalAttempts: 21 },
+      attempts: [
+        attempt,
+        { ...attempt, attemptId: 'b', studentName: 'Bình', status: 'EXPIRED' },
+        { ...attempt, attemptId: 'c', studentName: 'Chi', status: 'DOING' },
+      ],
+    }),
+  };
+
+  it('thử lại khi tải danh sách trường thất bại và giữ trường trong URL', async () => {
+    const { user } = open('/bai-thi?truong=school-a', {
+      ...routes,
+      'GET /school': vi.fn().mockRejectedValueOnce(new Error('Lỗi tải trường')).mockResolvedValue(paged([school])),
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe('Lỗi tải trường');
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await screen.findByText('Trang 1/2');
+    expect(screen.getByLabelText('Trường').value).toBe(school.id);
+  });
+
+  it('đọc đủ các trang trường, chỉ tải bài thi sau khi chọn và đặt lại bộ lọc khi đổi trường', async () => {
+    const { user, adapter } = open('/bai-thi', {
+      ...routes,
+      'GET /school': ({ params }) => paged([params.page === 1 ? school : other], { page: params.page, size: 1, total: 2 }),
+    });
+    await screen.findByText('Chọn trường để xem bài thi.');
+    const select = screen.getByLabelText('Trường');
+    expect([...select.options].map(({ text }) => text)).toEqual(['Chọn trường', other.name, school.name]);
+    expect(requests(adapter, 'get').map(({ url, params }) => [url, params.page, params.size]))
+      .toEqual([['/school', 1, 100], ['/school', 2, 100]]);
+    const latest = () => requests(adapter, 'get').filter(({ url }) => url === '/report/attempt/student').at(-1).params;
+    await user.selectOptions(select, other.id);
+    await screen.findByText('Trang 1/2');
+    expect(latest()).toStrictEqual({ schoolId: other.id, page: 1, limit: 20 });
+    await user.selectOptions(screen.getByLabelText('Lọc theo lớp'), classroom.id);
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-12-01' } });
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    expect(latest()).toMatchObject({ groupId: classroom.id, fromDate: '2026-12-01', page: 2 });
+    await user.selectOptions(select, school.id);
+    await screen.findByText('Trang 1/2');
+    expect(latest()).toStrictEqual({ schoolId: school.id, page: 1, limit: 20 });
+    expect(screen.getByLabelText('Lọc theo lớp').value).toBe('');
+    expect(screen.getByLabelText('Từ ngày').value).toBe('');
+  });
+
+  it('xem lựa chọn, câu bỏ trống và bài nhập chữ, đóng vẫn giữ trang và bộ lọc', async () => {
+    const { user } = open('/bai-thi?truong=school-a', {
+      ...routes,
+      'GET /attempt/a/review': vi.fn().mockResolvedValueOnce({ questions: null }).mockResolvedValue({
+        score: 1,
+        questions: [
+          { id: 'q2', orderNo: 2, type: 'SINGLE_CHOICE', isCorrect: false, studentAnswerId: null, answers: [] },
+          { id: 'q1', orderNo: 1, type: 'SINGLE_CHOICE', studentAnswerId: 's1', isCorrect: false,
+            selectedAnswerIds: ['b'], points: 1, pointsEarned: 0, answers: [
+              { id: 'b', content: 'Ba', meta: { importOptionLabel: 'C' }, isSelected: true, isCorrect: false },
+              { id: 'a', content: 'Hai', meta: { importOptionLabel: 'A' }, isCorrect: true },
+            ] },
+          { id: 'q3', orderNo: 3, type: 'TEXT_INPUT', studentAnswerId: 's3', textValue: '4', isCorrect: true,
+            answers: [{ id: 'four', content: 'Bốn' }] },
+          { id: 'q4', orderNo: 4, type: 'MATCHING', studentAnswerId: 's4', textValue: '1-B', isCorrect: null },
+          { id: 'q5', orderNo: 5, type: 'ORDERING', studentAnswerId: 's5', textValue: ' ', selectedAnswerIds: [] },
+        ],
+      }),
+    });
+    await screen.findByText('Trang 1/2');
+    expect(screen.getByRole('button', { name: 'Xem bài Toán của Chi' }).disabled).toBe(true);
+    await user.selectOptions(screen.getByLabelText('Lọc theo lớp'), classroom.id);
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-12-01' } });
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    await screen.findByText('Trang 2/2');
+    await user.click(screen.getByRole('button', { name: 'Xem bài Toán của Nguyễn An' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Bài làm của Nguyễn An' }));
+    await dialog.findByText('Dữ liệu bài làm từ máy chủ không hợp lệ.');
+    await user.click(dialog.getByRole('button', { name: 'Thử lại' }));
+    await dialog.findByText('Đúng 1 · Sai 1 · Chưa trả lời 2 · Chưa chấm 1');
+    const option = (text) => within(dialog.getByText(text).closest('li'));
+    expect(option('Câu 1').getByText('Sai')).toBeTruthy();
+    expect(option('Ba').getByText('C.')).toBeTruthy();
+    expect(option('Ba').getByText('Học sinh chọn')).toBeTruthy();
+    expect(option('Ba').queryByText('Đáp án đúng')).toBeNull();
+    expect(option('Hai').getByText('Đáp án đúng')).toBeTruthy();
+    expect(option('Hai').queryByText('Học sinh chọn')).toBeNull();
+    expect(option('Câu 2').getByText('Chưa trả lời')).toBeTruthy();
+    expect(dialog.getByText('Học sinh trả lời: 4')).toBeTruthy();
+    expect(option('Bốn').getByText('Đáp án đúng')).toBeTruthy();
+    expect(option('Bốn').queryByText('A.')).toBeNull();
+    expect(dialog.getByText('Học sinh trả lời: 1-B')).toBeTruthy();
+    await user.click(dialog.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Trang 2/2')).toBeTruthy();
+    expect(screen.getByLabelText('Lọc theo lớp').value).toBe(classroom.id);
+    expect(screen.getByLabelText('Từ ngày').value).toBe('2026-12-01');
+  });
+
+  it('mở trường từ URL, khóa các nút khi xuất và tải PDF với tên dễ đọc', async () => {
+    const { filenames, createObjectURL } = mockDownload();
+    const file = new Blob(['PDF'], { type: 'application/pdf' });
+    const pending = Promise.withResolvers();
+    const { user, adapter } = open('/bai-thi?truong=school-a', {
+      ...routes,
+      'GET /attempt/a/export-pdf': () => pending.promise,
+    });
+    const print = await screen.findByRole('button', { name: 'In PDF bài Toán của Nguyễn An' });
+    const expired = screen.getByRole('button', { name: 'In PDF bài Toán của Bình' });
+    expect(screen.getByRole('button', { name: 'In PDF bài Toán của Chi' }).disabled).toBe(true);
+    expect(expired.disabled).toBe(false);
+    await user.click(print);
+    expect(print.textContent).toBe('Đang xuất…');
+    expect(expired.disabled).toBe(true);
+    expect(requests(adapter, 'get').at(-1)).toMatchObject({ url: '/attempt/a/export-pdf', responseType: 'blob' });
+    pending.resolve(file);
+    await waitFor(() => expect(expired.disabled).toBe(false));
+    expect(createObjectURL).toHaveBeenCalledWith(file);
+    expect(filenames).toEqual(['bai-thi-HS-01-Đại số- 1-.pdf']);
+  });
+
+  it('hiện lỗi JSON trong Blob khi xuất PDF bài hết giờ', async () => {
+    const { user } = open('/bai-thi?truong=school-a', {
+      ...routes,
+      'GET /attempt/b/export-pdf': (config) => {
+        throw new AxiosError('Bad Request', 'ERR_BAD_REQUEST', config, undefined, {
+          status: 400, config, data: new Blob([JSON.stringify({ message: 'Không thể xuất bài thi' })], {
+            type: 'application/json',
+          }),
+        });
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: 'In PDF bài Toán của Bình' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không thể xuất bài thi');
+  });
+});
+
 describe('quản lý trường học', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -623,6 +790,7 @@ describe('quản lý trường học', () => {
       'GET /zone': paged([zone]),
       'GET /school': paged([school], { size: 10 }),
       'GET /student-group/subjects': [{ ...classroom, subjects: [] }],
+      'GET /attempt/a/review': { questions: [] },
       [`GET ${path}`]: ({ params }) => ({
         page: params.page, limit: 20, total: 21,
         summary: { totalAttempts: 21, averageScore: 4.125, highestScore: 8.5 },
@@ -646,6 +814,13 @@ describe('quản lý trường học', () => {
     const doing = within(dialog.getByRole('row', { name: /Đang làm/ }));
     expect(doing.getByText('—')).toBeTruthy();
     expect(doing.getByText('02/12/2026 01:00')).toBeTruthy();
+
+    await user.click(submitted.getByText('Xem bài'));
+    const review = dialog.getByRole('dialog', { name: 'Bài làm của Nguyễn An' });
+    await within(review).findByText('Đúng 0 · Sai 0 · Chưa trả lời 0');
+    fireEvent(review, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog', { name: 'Bài làm của Nguyễn An' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Điểm thi của Trường Mẫu' })).toBeTruthy();
 
     const nextPage = async () => {
       await user.click(dialog.getByRole('button', { name: 'Trang sau' }));

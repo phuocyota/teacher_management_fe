@@ -16,6 +16,7 @@ export function Modal({ title, onClose, busy = false, full = false, size, childr
   return <dialog ref={ref} aria-labelledby={id} className={`dialog ${full ? 'full' : size ?? ''}`}
     onCancel={(event) => {
       event.preventDefault();
+      event.stopPropagation();
       if (!busy) onClose();
     }}>
     <header className="dialog-heading">

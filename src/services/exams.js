@@ -1,5 +1,5 @@
 import { api } from './api';
-import { downloadExcel } from './download';
+import { downloadFile } from './download';
 import { normalizePage, readAllPages } from './pagination';
 
 async function list(path, params, page, signal) {
@@ -25,7 +25,7 @@ export const exams = {
   all: (signal) => readAllPages((page) => list('/exam-set', { page, size: 100 }, page, signal), 'data'),
   detail: (id, signal) => api.get(examPath(id), { signal }),
   updateSchoolYear: (id, schoolYearId) => api.patch(examPath(id), { schoolYearId }),
-  exportExcel: (schoolYearId) => downloadExcel('/exam-set/export-excel', 'danh-sach-de-thi.xlsx',
+  exportExcel: (schoolYearId) => downloadFile('/exam-set/export-excel', 'danh-sach-de-thi.xlsx',
     schoolYearId ? { schoolYearId } : undefined),
   questions: (id, signal) => api.get(`${bankPath(id)}/questions`, { signal }),
   updateDifficulty: (id, difficulty) => api.patch(questionPath(id), { difficulty }),

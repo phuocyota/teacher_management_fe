@@ -230,6 +230,7 @@ tr[data-selectable="true"]:hover td, tr.selected td { background: #edf7f5; }
 .school-subject-form { margin-top: .65rem; }
 .school-subject-form .warning { margin-top: .5rem; }
 .student-toolbar { padding: 0 0 .78rem; }
+.panel > .student-toolbar, .panel > .student-toolbar ~ p { padding-inline: .87rem; }
 .export-note { flex: 1 0 100%; font-size: .88rem; }
 
 .exam-directory, .exam-detail, .exam-questions, .question-list, .question-parts, .question-section {
@@ -273,4 +274,5 @@ tr[data-selectable="true"]:hover td, tr.selected td { background: #edf7f5; }
 }
 .question-answers .question-parts { flex: 1; }
 .question-answers > .correct { border-color: #a7cbc8; background: var(--hover); }
+.question-answers > .wrong, .admin-chip.wrong { background: #fff0f0; border-color: #eab4b9; color: #8c2430; }
 .question-answers > .correct > svg { flex: none; color: var(--accent); }

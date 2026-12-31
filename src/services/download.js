@@ -1,6 +1,6 @@
 import { api } from './api';
 
-export async function downloadExcel(path, fallbackName, params) {
+export async function downloadFile(path, fallbackName, params, { preferServerName = true } = {}) {
   let disposition;
   let blob;
   try {
@@ -9,7 +9,7 @@ export async function downloadExcel(path, fallbackName, params) {
       responseType: 'blob',
       timeout: 120000,
       transformResponse: [(data, headers) => {
-        disposition = headers.get('content-disposition');
+        if (preferServerName) disposition = headers.get('content-disposition');
         return data;
       }],
     });

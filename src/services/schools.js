@@ -1,5 +1,5 @@
 import { api } from './api';
-import { downloadExcel } from './download';
+import { downloadFile } from './download';
 import { normalizePage, readAllPages } from './pagination';
 
 async function list(path, params, signal) {
@@ -44,8 +44,24 @@ export async function schoolScores(id, { page, limit, groupId, fromDate, toDate 
   };
 }
 
+export async function attemptReview(attemptId, signal) {
+  const body = await api.get(`/attempt/${encodeURIComponent(attemptId)}/review`, { signal });
+  if (!Array.isArray(body?.questions)) throw new Error('Dữ liệu bài làm từ máy chủ không hợp lệ.');
+  return body;
+}
+
 export const exportStudentAccounts = (id) =>
-  downloadExcel(`/school/${encodeURIComponent(id)}/export-student-accounts`, 'tai-khoan-hoc-sinh.xlsx');
+  downloadFile(`/school/${encodeURIComponent(id)}/export-student-accounts`, 'tai-khoan-hoc-sinh.xlsx');
+
+export function exportAttemptPdf({ attemptId, studentCode, studentName, questionBankName, examSetName }) {
+  const name = `bai-thi-${studentCode || studentName}-${questionBankName || examSetName}.pdf`.replace(/[/\\:*?"<>|]/g, '-');
+  return downloadFile(`/attempt/${encodeURIComponent(attemptId)}/export-pdf`, name, undefined, { preferServerName: false });
+}
+
+export async function schoolOptions(signal) {
+  const rows = await readAllPages((page) => schools.list({ page, size: 100 }, signal), 'data');
+  return rows.sort((first, second) => first.name.localeCompare(second.name, 'vi'));
+}
 
 export async function zoneOptions(signal) {
   const rows = await readAllPages((page) => zones.list({ page, size: 100 }, signal), 'data');

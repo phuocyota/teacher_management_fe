@@ -6,7 +6,7 @@ import { resourceUrl } from '../../services/assetUrl';
 import { exams } from '../../services/exams';
 import { buildAnswerParts, byOrderNo, getQuestionAnswerOptions, questionContentParts } from './questionContent';
 
-function Content({ type, value }) {
+export function Content({ type, value }) {
   if (!value) return null;
   if (type === 'IMAGE' || type === 'AUDIO') {
     const url = resourceUrl(value);

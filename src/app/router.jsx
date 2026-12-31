@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router
 import { PageHeader } from '../components/ui';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { AssignLecturesPage } from '../features/assign/AssignLecturesPage';
+import { AttemptsPage } from '../features/attempts/AttemptsPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { DownloadLogsPage } from '../features/download-logs/DownloadLogsPage';
 import { ExamDetailPage } from '../features/exams/ExamDetailPage';
@@ -39,6 +40,7 @@ export function AppRoutes() {
         <Route path="truong-hoc" element={<SchoolsPage />} />
         <Route path="de-thi" element={<ExamListPage />} />
         <Route path="de-thi/:examSetId" element={<ExamDetailPage />} />
+        <Route path="bai-thi" element={<AttemptsPage />} />
         <Route path="giao-bai" element={<AssignLecturesPage />} />
         <Route path="*" element={<PageHeader title="Không tìm thấy trang"><Link className="button" to="/gioi-thieu">Về trang giới thiệu</Link></PageHeader>} />
       </Route>

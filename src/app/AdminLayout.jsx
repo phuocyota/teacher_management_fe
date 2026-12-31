@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardList, Download, Files, History, House, LogOut, Menu, School, Send, UserRound, Users } from 'lucide-react';
+import { BookOpen, ClipboardList, Download, FileCheck, Files, History, House, LogOut, Menu, School, Send, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { authSession } from '../services/authSession';
@@ -14,6 +14,7 @@ const menu = [
   ['/lich-su-dang-nhap', 'Lịch sử đăng nhập', History],
   ['/truong-hoc', 'Trường học', School],
   ['/de-thi', 'Đề thi', ClipboardList],
+  ['/bai-thi', 'Quản lý bài thi', FileCheck],
   ['/giao-bai', 'Giao bài', Send],
 ];
 

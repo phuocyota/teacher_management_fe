@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { DataTable } from '../../components/DataTable';
+import { GroupFilter } from '../../components/GroupFilter';
 import { renderUser, timeColumn } from '../../components/historyColumns';
 import { Pagination } from '../../components/Pagination';
 import { AsyncContent, Field, PageHeader, Panel, SearchInput, Tabs } from '../../components/ui';
@@ -8,7 +9,6 @@ import { useAsync } from '../../hooks/useAsync';
 import { useDebounce } from '../../hooks/useDebounce';
 import { resourceUrl } from '../../services/assetUrl';
 import { downloadLogs } from '../../services/downloadLogs';
-import { groups } from '../../services/groups';
 import { lectureHistory } from '../../services/lectureHistory';
 import { HistoryDetails } from './HistoryDetails';
 import { users } from '../../services/users';
@@ -92,16 +92,6 @@ function UserFilter({ history, groupId, value, onChange }) {
       <button type="button" aria-label={`Trang ${label.toLowerCase()} sau`} disabled={query.loading || page >= pages}
         onClick={() => setPage(page + 1)}><ChevronRight size={16} /></button>
     </span>
-  </Field>;
-}
-
-function GroupFilter({ value, onChange }) {
-  const query = useAsync(groups.list);
-  return <Field label="Nhóm">
-    <select value={value} disabled={query.loading} onChange={(event) => onChange(event.target.value)}>
-      <option value="">Tất cả</option>
-      {(query.data ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-    </select>
   </Field>;
 }
 
