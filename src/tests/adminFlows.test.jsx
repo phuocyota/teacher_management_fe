@@ -245,6 +245,7 @@ describe('luồng admin qua router và API client', () => {
   it('giao bài theo lớp và khóa đã chọn bằng ID, gửi đúng body bulk', async () => {
     const { user, adapter } = open('/giao-bai?tab=nhom', {
       'GET /groups': [group],
+      'GET /subject': paged([]),
       'GET /classes': [classroom],
       'GET /courses': { data: [course], total: 1 },
       'GET /lecture': { data: [lecture], total: 1 },
@@ -252,7 +253,8 @@ describe('luồng admin qua router và API client', () => {
     });
 
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn Nhóm Sáng tạo' }));
-    await user.selectOptions(screen.getByLabelText('Lớp học'), classroom.id);
+    await user.click(screen.getByRole('button', { name: 'Theo lớp và khóa' }));
+    await user.selectOptions(await screen.findByLabelText('Lớp học'), classroom.id);
     const courseOption = await screen.findByRole('option', { name: '2 · Khóa A' });
     await user.selectOptions(screen.getByLabelText('Khóa học'), courseOption);
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn Bài giảng A' }));
@@ -266,6 +268,75 @@ describe('luồng admin qua router và API client', () => {
     expect(JSON.parse(configs.find((config) => config.method === 'post').data))
       .toEqual({ groupIds: [group.id], lectureIds: [lecture.id] });
     expect(screen.getByRole('checkbox', { name: 'Chọn Nhóm Sáng tạo' }).checked).toBe(false);
+  });
+
+  it('giao bài theo môn và tháng, giữ nhóm khi đổi tháng và chỉ gửi bài còn chọn', async () => {
+    const other = { id: 'lecture-b', code: '002', title: 'Bài giảng B' };
+    const { user, adapter } = open('/giao-bai?tab=nhom', {
+      'GET /groups': [group],
+      'GET /subject': paged([{ id: 'math', name: 'Toán' }]),
+      'GET /classes': [
+        { ...classroom, subjectId: 'math' },
+        { id: 'b', name: 'Lớp B', subjectId: 'english' },
+        { id: 'c', name: 'Lớp C', subjectId: 'math' },
+        { id: 'd', name: 'Lớp D', subjectId: 'math' },
+      ],
+      'GET /courses': ({ params }) => paged(params.page === 1 ? [
+        { id: 'b2', classId: 'b', name: 'Tháng 2' },
+        { id: 'c10', classId: 'c', code: '2', name: 'Tháng 10' },
+      ] : [
+        { ...course, classId: classroom.id, code: '8', name: 'Tháng  2' },
+        { id: 'd2', classId: 'd', name: 'Tháng   2' },
+      ], { page: params.page, size: 2, total: 4 }),
+      'GET /lecture': ({ params }) => paged(params.courseId === course.id
+        ? [lecture, other] : [{ id: 'lecture-d', title: 'Bài giảng D' }]),
+      'POST /lecture/group/bulk': undefined,
+    });
+
+    const target = await screen.findByLabelText('Chọn Nhóm Sáng tạo');
+    await user.click(target);
+    await user.selectOptions(await screen.findByLabelText('Môn'), 'math');
+    const month = screen.getByLabelText('Tháng');
+    await user.selectOptions(month, '2');
+    const first = await screen.findByLabelText('Lớp A (2 bài)');
+    expect(first.checked).toBe(false);
+    expect(screen.getByLabelText('Lớp D (1 bài)').checked).toBe(false);
+    expect(screen.queryByLabelText(/Lớp B|Lớp C/)).toBeNull();
+    expect(requests(adapter, 'get').filter((config) => config.url === '/lecture')
+      .map((config) => config.params.courseId)).toEqual([course.id, 'd2']);
+
+    await user.click(screen.getByRole('button', { name: 'Chọn tất cả' }));
+    expect(screen.getByLabelText('Chọn Bài giảng D').checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Bỏ chọn tất cả' }));
+    await user.click(first);
+    await user.selectOptions(month, '1');
+    expect(await screen.findByText(/Không có lớp nào/)).toBeTruthy();
+    expect(target.checked).toBe(true);
+    const apply = screen.getByRole('button', { name: 'Áp dụng' });
+    expect(apply.disabled).toBe(true);
+
+    await user.selectOptions(month, '2');
+    const row = await screen.findByLabelText('Lớp A (2 bài)');
+    expect(row.checked).toBe(false);
+    await user.click(row);
+    const a = screen.getByLabelText('Chọn Bài giảng A');
+    const b = screen.getByLabelText('Chọn Bài giảng B');
+    expect(a.checked).toBe(true);
+    expect(b.checked).toBe(true);
+    await user.click(a);
+    await user.click(b);
+    expect(row.checked).toBe(true);
+    expect(apply.disabled).toBe(true);
+    await user.click(b);
+    await user.click(apply);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Áp dụng' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [post] = requests(adapter, 'post');
+    expect(post.url).toBe('/lecture/group/bulk');
+    expect(JSON.parse(post.data)).toEqual({ groupIds: [group.id], lectureIds: [other.id] });
+    expect(target.checked).toBe(false);
+    expect(row.checked).toBe(false);
+    expect(screen.queryByLabelText('Chọn Bài giảng B')).toBeNull();
   });
 
   it('giữ nhóm đã chọn khi lọc và chỉ tạo tài khoản khi bấm nút lưu', async () => {

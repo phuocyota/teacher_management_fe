@@ -8,6 +8,7 @@ async function list({ page = 1, size = 1000, ...filters }, signal) {
 
 export const courses = {
   list,
+  all: (signal) => readAllPages((page) => list({ page }, signal), 'data'),
   forClass: (classId, signal) => readAllPages((page) => list({ classId, page }, signal), 'data'),
   get: (id, signal) => api.get(`/courses/${id}`, { signal }),
   create: (body) => api.post('/courses', body),
